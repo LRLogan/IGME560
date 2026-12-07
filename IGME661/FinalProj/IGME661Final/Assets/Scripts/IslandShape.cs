@@ -21,14 +21,13 @@ public static class IslandShape
         rules.Allow(Surface, GridDirection.Up, Air);
         rules.Allow(Air, GridDirection.Up, Air);
 
-        // A ground interior cannot touch air sideways. Together with the vertical
-        // rules this limits adjacent column heights to one tile, creating terraces.
+        // Ground may face air horizontally: its exposed sides are cliffs. Broader
+        // platforms are enforced after WFC instead of forcing stairs at every edge.
         foreach (GridDirection direction in new[] { GridDirection.Right, GridDirection.Forward })
         {
             for (int a = 0; a < 3; a++)
                 for (int b = 0; b < 3; b++)
-                    if (!((a == Ground && b == Air) || (a == Air && b == Ground)))
-                        rules.Allow(a, direction, b);
+                    rules.Allow(a, direction, b);
         }
         return rules;
     }
@@ -38,9 +37,8 @@ public static class IslandShape
         if (size.x < 5 || size.z < 5 || size.y < 2)
             throw new ArgumentOutOfRangeException(nameof(size), "Use at least 5 x 2 x 5 cells (X, Y, Z).");
 
-        // Leave one air layer above the peak and enough horizontal room to reach
-        // the water border through one-tile steps. This also supports even sizes.
-        int maxPeak = Math.Min(size.y - 1, (Math.Min(size.x, size.z) - 1) / 2);
+        // Cliffs no longer need a staircase to the water. Leave an air layer above.
+        int maxPeak = size.y - 1;
         if (peakHeight < 1 || peakHeight > maxPeak)
             throw new ArgumentOutOfRangeException(nameof(peakHeight), $"Peak height must be 1..{maxPeak} for this grid.");
     }
@@ -65,9 +63,11 @@ public static class IslandShape
                 grid.Pin(p, Air);
         }
 
-        // A central peak guarantees non-empty output and a supported island core.
-        // The bottom is open to solid ground outside the finite grid (no bedrock tile).
-        grid.Pin(new Vector3Int(size.x / 2, peakHeight - 1, size.z / 2), Surface);
+        // Seed a small summit rather than a single peak. WFC fills around this
+        // composition, and the refinement pass grows other narrow raised areas.
+        for (int z = size.z / 2 - 1; z <= size.z / 2; z++)
+            for (int x = size.x / 2 - 1; x <= size.x / 2; x++)
+                grid.Pin(new Vector3Int(x, peakHeight - 1, z), Surface);
         return grid;
     }
 
@@ -125,9 +125,11 @@ public static class IslandShape
         {
             int attemptSeed = unchecked(seed + attempt);
             WFCGrid candidate = CreateGrid(size, peakHeight);
-            if (solver.TrySolve(candidate, attemptSeed) && IsConnected(candidate))
+            if (solver.TrySolve(candidate, attemptSeed)
+                && IslandRefinement.TryRefine(candidate, peakHeight, out WFCGrid refined)
+                && IsConnected(refined))
             {
-                result = candidate;
+                result = refined;
                 solvedSeed = attemptSeed;
                 return true;
             }
