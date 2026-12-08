@@ -222,7 +222,7 @@ MonoBehaviour:
   size: {x: 9, y: 4, z: 9}
   peakHeight: 3
   cellSize: 1
-  seed: 2
+  seed: 1
   maxAttempts: 30
   airWeight: 1.4
   groundPrefab: {fileID: 192371014508017317, guid: 6ca06ae9533959048afcfc8a91e45584, type: 3}
@@ -239,6 +239,9 @@ MonoBehaviour:
   - {fileID: 3946571155648622126, guid: 8c31a2d68f773b843822abb50e38bad9, type: 3}
   - {fileID: 3345269607693046876, guid: ec674ef9644ad2b499e402b7a139d34b, type: 3}
   - {fileID: 3199820353371907060, guid: 86d4392d086e67341a891c827fa0c45e, type: 3}
+  - {fileID: 6613051075982580532, guid: e0169843aa94d194c80bebdbd37867d6, type: 3}
+  - {fileID: 7798621309965141932, guid: 73e1ccc5ffb927944baf5219ac867635, type: 3}
+  - {fileID: 1692140286827013459, guid: 6afe54148dbffca478aa54da179282c7, type: 3}
   maxDecorationsPerTile: 3
   decorationAttemptsPerTile: 12
   decorationSpacing: 0.05
