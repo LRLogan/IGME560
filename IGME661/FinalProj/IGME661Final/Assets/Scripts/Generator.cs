@@ -83,7 +83,8 @@ public sealed class Generator : MonoBehaviour
                         renderer.sharedMaterial = material;
                 }
             }
-            Debug.Log($"Generated island with seed {SolvedSeed} on a {grid.Size} grid.", this);
+            int decorations = IslandDecorations.Populate(grid, generatedRoot, settings, ramps, SolvedSeed);
+            Debug.Log($"Generated island with seed {SolvedSeed} on a {grid.Size} grid, with {decorations} decorations.", this);
         }
         catch (ArgumentException exception)
         {

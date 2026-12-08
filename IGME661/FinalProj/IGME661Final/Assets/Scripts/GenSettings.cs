@@ -33,6 +33,15 @@ public sealed class GenSettings : MonoBehaviour
     [SerializeField] private Material groundMaterial;
     [SerializeField] private Material surfaceMaterial;
 
+    [Header("Decorations")]
+    [Tooltip("Randomly mixed on exposed flat tiles. Empty slots are ignored; an empty list adds nothing.")]
+    [SerializeField] private GameObject[] decorationPrefabs = System.Array.Empty<GameObject>();
+    [SerializeField, Range(0, 12)] private int maxDecorationsPerTile = 3;
+    [Tooltip("Bounded placement tries per tile. Crowded tiles can receive fewer decorations.")]
+    [SerializeField, Min(1)] private int decorationAttemptsPerTile = 12;
+    [Tooltip("Extra space between decoration bounds, in cell-size units.")]
+    [SerializeField, Min(0)] private float decorationSpacing = 0.05f;
+
     public Vector3Int Size => size;
     public int PeakHeight => peakHeight;
     public float CellSize => cellSize;
@@ -48,6 +57,10 @@ public sealed class GenSettings : MonoBehaviour
     public Vector3 PrefabOffset => prefabOffset;
     public Material GroundMaterial => groundMaterial;
     public Material SurfaceMaterial => surfaceMaterial;
+    public GameObject[] DecorationPrefabs => decorationPrefabs;
+    public int MaxDecorationsPerTile => maxDecorationsPerTile;
+    public int DecorationAttemptsPerTile => decorationAttemptsPerTile;
+    public float DecorationSpacing => decorationSpacing;
 
     public void Validate()
     {
@@ -64,6 +77,10 @@ public sealed class GenSettings : MonoBehaviour
             throw new System.ArgumentOutOfRangeException(nameof(rampsPerLevel));
         if (rampPrefab != null && (rampPrefab == groundPrefab || rampPrefab == surfacePrefab || rampPrefab == sandPrefab))
             throw new System.ArgumentException("The ramp must only occupy the ramp slot, never a flat or buried tile slot.");
+        if (maxDecorationsPerTile < 0 || maxDecorationsPerTile > 12 || decorationAttemptsPerTile < 1)
+            throw new System.ArgumentOutOfRangeException(nameof(maxDecorationsPerTile), "Use 0..12 decorations and at least one attempt per tile.");
+        if (decorationSpacing < 0 || float.IsNaN(decorationSpacing) || float.IsInfinity(decorationSpacing))
+            throw new System.ArgumentOutOfRangeException(nameof(decorationSpacing));
     }
 
 #if UNITY_EDITOR

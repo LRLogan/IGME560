@@ -9,7 +9,7 @@
 
 The supplied prefabs are used directly; there is no debug cube fallback. No additional package or manager is required. `SimManager` and `Utils` remain the original unused placeholders. Generation is synchronous and intended for small grids, not large worlds.
 
-The default grid is **9 X × 4 Y × 9 Z**, including its empty border and air above the land. The peak is three occupied cells high. The generated island is centered around world X/Z = 0 with its base at world Y = 0, independently of the Generator object's position. All cells are cubes of **Cell Size** local units; keep the generator transform uniformly scaled. Air is empty space, including water columns. An ocean mesh and decorations are future additions.
+The default grid is **9 X × 4 Y × 9 Z**, including its empty border and air above the land. The peak is three occupied cells high. The generated island is centered around world X/Z = 0 with its base at world Y = 0, independently of the Generator object's position. All cells are cubes of **Cell Size** local units; keep the generator transform uniformly scaled. Air is empty space, including water columns. Decorations are optional; their prefab list starts empty.
 
 **GenSettings** exposes four independent prefab slots:
 
@@ -32,6 +32,26 @@ The included stair rises toward authored **-Z**. **Ramp Yaw Offset = 180** corre
 
 Ramp selection reserves its upper and lower landings as flat cells, so another ramp cannot replace either. If no valid connection fits, that elevation receives no ramp. This is a small attachment pass, not pathfinding or a guarantee that every terrace is traversable. It changes the visual tile choice without changing the solver's Air/Ground/Surface IDs or the refined terrain's heights.
 
+## Decorations
+
+Add flowers, trees, or other static prop prefabs to **GenSettings → Decoration Prefabs**. No art is assumed or supplied. Empty entries are ignored, and an empty list leaves the terrain undecorated. Prefabs need renderer bounds or standard collider geometry; colliders are optional when a renderer is available.
+
+- **Max Decorations Per Tile** defaults to 3. Each eligible tile gets a seeded target count from zero through that maximum, with a new random prefab choice and yaw for each attempt. Different prop types can share a tile.
+- **Decoration Attempts Per Tile** defaults to 12. Attempts stop when the target is reached or the budget is exhausted, so oversized or crowded props never cause an endless placement loop.
+- **Decoration Spacing** defaults to 0.05 cell units, reserving additional separation between decoration boxes. All prop dimensions and spacing scale with Cell Size.
+
+`IslandDecorations.Populate` runs after terrain and stair placement. It only decorates Surface cells with a clear column above them. Ramp cells and their two flat landing cells are reserved. Each candidate's footprint center is sampled inside its tile, and the lowest point of its bounds is seated on the tile's top, regardless of prefab pivot. Authored rotation and scale are preserved, with a random yaw added. Source materials are preserved.
+
+Each prefab's geometry is measured once per generation, combining child renderer local bounds with Box, Sphere, Capsule, and Mesh collider shapes. Reading the standard collider shapes also works for inactive prefab assets, whose live `Collider.bounds` can be empty. Sphere and capsule envelopes account for their round physics geometry under non-uniform scaling. Other collider types can contribute their live bounds when available. Prefabs with no measurable bounds are skipped with a warning. Very thin geometry receives a small nonzero collision thickness.
+
+Before instantiating, the pass tests the candidate's full rotated bounding box against **every already placed decoration**, not just the objects owned by its current tile. This catches cardinal and diagonal neighbor overlaps, as well as large props extending across several cells. It also tests all occupied terrain cell volumes, preventing a tall tree or wide prop from clipping higher neighboring terrain. Contact with the supporting terrain face is allowed. A tiny cell-relative tolerance handles floating-point contact error.
+
+The bounds tests are conservative: they can reject placements where the actual meshes would fit, such as flowers beneath a wide tree canopy. They do not require Physics overlap queries or terrain colliders. The intended scope is static decorations on the generated island, not moving objects or collisions against unrelated scene objects. Props must have bounds that enclose their visible geometry, including any custom shader deformation.
+
+Accepted instances live in `Generated Island/Decorations`, so Clear Island and regeneration clean them up with the terrain. The pass uses its own seeded random stream, leaving terrain and stair generation unchanged. It uses a simple list of boxes and a terrain scan appropriate to these small islands, with no pooling framework, spatial-index system, or per-frame work.
+
+Decoration validation compiled all runtime scripts, including the existing Input System camera script, and passed standalone checks across 40 generated islands. Targeted cases covered multiple objects per tile, cardinal/diagonal neighbors, overhead blocks, higher neighboring terrain, spacing, and contact with a supporting surface. A temporary Unity check with synthetic mesh, collider-only, non-uniformly scaled sphere, and capsule objects placed 40 decorations on the generated terrain; 14 tiles held multiple objects. Actual bounds, stair/landing exclusions, seeded repeatability, and an empty prefab list passed. Temporary test objects and the helper scene were removed; no decoration assets were assigned to the user's scene. Final art still needs to be added to the settings list.
+
 ## Responsibilities
 
 | File | Owns |
@@ -42,7 +62,8 @@ Ramp selection reserves its upper and lower landings as flat cells, so another r
 | `Assets/Scripts/IslandShape.cs` | Island tile IDs, adjacency rules, footprint/summit pins, generation orchestration, connectivity, and retries. |
 | `Assets/Scripts/IslandRefinement.cs` | Post-WFC layer planning, exposed ledges, interior transitions, pit cleanup, and coastline validation; rebuilds a separate 3D grid. |
 | `Assets/Scripts/IslandRamps.cs` | Pure grid rules for exposed stairs, uphill orientation, and reserved flat landings. |
-| `Assets/Scripts/GenSettings.cs` | Inspector configuration, replaceable prefab slots, and stair/pivot settings. |
+| `Assets/Scripts/IslandDecorations.cs` | Decoration bounds, exposed-tile eligibility, seeded population, and overlap rejection. |
+| `Assets/Scripts/GenSettings.cs` | Inspector configuration, replaceable terrain/decor prefab slots, and placement settings. |
 | `Assets/Scripts/Generator.cs` | Play Mode entry point and rendering; owns and clears only its generated child objects. |
 
 The grid, rules, solver, island model, and refinement pass are ordinary C# classes. They use Unity's integer vector value types for coordinates but do not call scene or native engine APIs. There is no singleton, event framework, per-frame generation, or dependency injection layer.
@@ -110,7 +131,7 @@ The later GridTiles integration was checked separately on December 7, 2026. A te
 - Add constraints before solving with `grid.Restrict(position, tile => ...)` or `grid.Pin(position, tile)`. Restrictions only remove options. Contradictory pins become empty domains and fail cleanly.
 - Put island-specific rules concerning groups of cells in `IslandRefinement`. Changes to `IslandShape.CreateGrid` are also used as refinement limits, so new model boundary/pinning constraints remain enforced.
 - For an archipelago later, generate several independent islands at separated transforms. This implementation intentionally builds one detailed island first.
-- Decorations can later use collapsed surface cells as placement locations. Buildings, vegetation, waterfalls, and shore meshes are outside this first shape pass.
+- Add decoration prefabs to the settings list; their placement pass is separate from the terrain solver and layer refinement. Biome-specific weights, authored buildings, waterfalls, and shore meshes remain future work.
 
 ## References and attribution
 
@@ -121,3 +142,4 @@ Implementation written for this project using the standard algorithm described i
 3. **Gumin. [`SimpleTiledModel.cs`](https://github.com/mxgmn/WaveFunctionCollapse/blob/master/SimpleTiledModel.cs).** Reference for explicit directional tile adjacency and reciprocal relations. This project does not use its XML loader or symmetry system.
 4. **Boris the Brave. _Wave Function Collapse Explained_ (April 13, 2020).** [Author's explanation](https://www.boristhebrave.com/2020/04/13/wave-function-collapse-explained/). Conceptual reference for domains, constraints, and propagation. Useful accompanying reading when explaining why local rules can produce coherent results yet still encounter contradictions.
 5. **Boris the Brave. _Wave Function Collapse tips and tricks_ (February 8, 2020).** [Author's article](https://www.boristhebrave.com/2020/02/08/wave-function-collapse-tips-and-tricks/). Guidance on fixed tiles, composing generation with other methods, and designing tilesets that encourage larger structures. The specific refinement algorithm here is project code, not an implementation copied from that article.
+6. **Unity 6.3. [`Renderer.localBounds`](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/Renderer-localBounds.html), [`Collider.bounds`](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/Collider-bounds.html), and [`Bounds.Intersects`](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/Bounds.Intersects.html).** API references for decoration bounds and contact behavior. The placement pass uses strict overlap with a tolerance so a prop can rest on terrain. The random placement and collision rules are project code.

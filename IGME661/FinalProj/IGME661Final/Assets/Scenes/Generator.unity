@@ -234,6 +234,14 @@ MonoBehaviour:
   prefabOffset: {x: 0, y: 0, z: 0}
   groundMaterial: {fileID: 0}
   surfaceMaterial: {fileID: 0}
+  decorationPrefabs:
+  - {fileID: 6177959477615137090, guid: f8b461be75229d145a835bd03bbd68a8, type: 3}
+  - {fileID: 3946571155648622126, guid: 8c31a2d68f773b843822abb50e38bad9, type: 3}
+  - {fileID: 3345269607693046876, guid: ec674ef9644ad2b499e402b7a139d34b, type: 3}
+  - {fileID: 3199820353371907060, guid: 86d4392d086e67341a891c827fa0c45e, type: 3}
+  maxDecorationsPerTile: 3
+  decorationAttemptsPerTile: 12
+  decorationSpacing: 0.05
 --- !u!4 &967870480
 Transform:
   m_ObjectHideFlags: 0
