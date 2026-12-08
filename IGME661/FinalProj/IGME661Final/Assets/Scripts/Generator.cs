@@ -43,6 +43,8 @@ public sealed class Generator : MonoBehaviour
             SolvedSeed = solvedSeed;
             generatedRoot = new GameObject("Generated Island").transform;
             generatedRoot.SetParent(transform, false);
+            // Tile coordinates already center X/Z; anchor the island's base at world zero.
+            generatedRoot.position = Vector3.zero;
 
             var ramps = IslandRamps.Plan(grid, settings.RampPrefab != null ? settings.RampsPerLevel : 0);
 

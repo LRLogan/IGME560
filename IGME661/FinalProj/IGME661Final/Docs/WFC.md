@@ -9,7 +9,7 @@
 
 The supplied prefabs are used directly; there is no debug cube fallback. No additional package or manager is required. `SimManager` and `Utils` remain the original unused placeholders. Generation is synchronous and intended for small grids, not large worlds.
 
-The default grid is **9 X × 4 Y × 9 Z**, including its empty border and air above the land. The peak is three occupied cells high. All cells are cubes of **Cell Size** local units; keep the generator transform uniformly scaled. Air is empty space, including water columns. An ocean mesh and decorations are future additions.
+The default grid is **9 X × 4 Y × 9 Z**, including its empty border and air above the land. The peak is three occupied cells high. The generated island is centered around world X/Z = 0 with its base at world Y = 0, independently of the Generator object's position. All cells are cubes of **Cell Size** local units; keep the generator transform uniformly scaled. Air is empty space, including water columns. An ocean mesh and decorations are future additions.
 
 **GenSettings** exposes four independent prefab slots:
 
