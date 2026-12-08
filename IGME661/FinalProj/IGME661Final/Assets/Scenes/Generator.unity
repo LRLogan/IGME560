@@ -162,14 +162,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9bf86ea31f4fd584f8c0de92984f8ff6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GenSettings
-  size: {x: 13, y: 4, z: 13}
+  size: {x: 9, y: 4, z: 9}
   peakHeight: 3
   cellSize: 1
   seed: 2
   maxAttempts: 30
   airWeight: 1.4
-  groundPrefab: {fileID: 0}
-  surfacePrefab: {fileID: 0}
+  groundPrefab: {fileID: 192371014508017317, guid: 6ca06ae9533959048afcfc8a91e45584, type: 3}
+  surfacePrefab: {fileID: 8503270598933904107, guid: 98d0164dac4813540a9c757874b5b47b, type: 3}
+  sandPrefab: {fileID: 192371014508017317, guid: 6ca06ae9533959048afcfc8a91e45584, type: 3}
+  rampPrefab: {fileID: 4504348764444805322, guid: e999b094aa303534a9b6c31aa11be222, type: 3}
+  rampsPerLevel: 1
+  rampYawOffset: 180
+  prefabOffset: {x: 0, y: 0, z: 0}
   groundMaterial: {fileID: 0}
   surfaceMaterial: {fileID: 0}
 --- !u!4 &967870480

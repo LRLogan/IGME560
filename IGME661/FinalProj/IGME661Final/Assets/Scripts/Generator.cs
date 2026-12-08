@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// Solves one island and turns occupied cells into prefabs (or colored cube placeholders).
+/// Solves one island and renders the configured ground, sand, grass, and stair prefabs.
 /// </summary>
 [RequireComponent(typeof(GenSettings))]
 public sealed class Generator : MonoBehaviour
@@ -44,6 +44,8 @@ public sealed class Generator : MonoBehaviour
             generatedRoot = new GameObject("Generated Island").transform;
             generatedRoot.SetParent(transform, false);
 
+            var ramps = IslandRamps.Plan(grid, settings.RampPrefab != null ? settings.RampsPerLevel : 0);
+
             for (int cell = 0; cell < grid.CellCount; cell++)
             {
                 Vector3Int p = grid.GetPosition(cell);
@@ -52,34 +54,31 @@ public sealed class Generator : MonoBehaviour
                     continue;
 
                 bool surface = tile == IslandShape.Surface;
-                GameObject prefab = surface ? settings.SurfacePrefab : settings.GroundPrefab;
-                GameObject instance = prefab != null
-                    ? Instantiate(prefab, generatedRoot)
-                    : GameObject.CreatePrimitive(PrimitiveType.Cube);
-                instance.transform.SetParent(generatedRoot, false);
-                instance.name = $"{(surface ? "Surface" : "Ground")} ({p.x}, {p.y}, {p.z})";
+                bool ramp = ramps.TryGetValue(p, out GridDirection uphill);
+                GameObject prefab = ramp ? settings.RampPrefab : !surface ? settings.GroundPrefab
+                    : p.y == 0 ? settings.SandPrefab : settings.SurfacePrefab;
+                GameObject instance = Instantiate(prefab, generatedRoot);
+                instance.name = $"{(ramp ? "Ramp" : surface ? "Surface" : "Ground")} ({p.x}, {p.y}, {p.z})";
 
-                // Cell centers start half a tile above the generator's local XZ plane.
+                // GridTiles are one-unit blocks with bottom-centered pivots after
+                // their authored rotation/scale. Ignore saved scene positions, but
+                // preserve those rotations/scales (the source models need -90 X).
+                Quaternion facing = Quaternion.identity;
+                if (ramp)
+                    facing = Quaternion.LookRotation((Vector3)GridDirections.Offset(uphill))
+                        * Quaternion.Euler(0, settings.RampYawOffset, 0);
                 instance.transform.localPosition = new Vector3(
-                    p.x - (grid.Size.x - 1) * 0.5f, p.y + 0.5f,
-                    p.z - (grid.Size.z - 1) * 0.5f) * settings.CellSize;
-                instance.transform.localRotation = Quaternion.identity;
-                instance.transform.localScale *= settings.CellSize;
+                    p.x - (grid.Size.x - 1) * 0.5f, p.y,
+                    p.z - (grid.Size.z - 1) * 0.5f) * settings.CellSize
+                    + facing * settings.PrefabOffset * settings.CellSize;
+                instance.transform.localRotation = facing * prefab.transform.localRotation;
+                instance.transform.localScale = prefab.transform.localScale * settings.CellSize;
 
                 Material material = surface ? settings.SurfaceMaterial : settings.GroundMaterial;
                 if (material != null)
                 {
                     foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>())
                         renderer.sharedMaterial = material;
-                }
-                else if (prefab == null)
-                {
-                    // Property blocks color placeholders without leaking material instances.
-                    var properties = new MaterialPropertyBlock();
-                    Color color = surface ? new Color(0.35f, 0.65f, 0.22f) : new Color(0.43f, 0.32f, 0.22f);
-                    properties.SetColor("_BaseColor", color); // URP
-                    properties.SetColor("_Color", color); // Built-in
-                    instance.GetComponent<Renderer>().SetPropertyBlock(properties);
                 }
             }
             Debug.Log($"Generated island with seed {SolvedSeed} on a {grid.Size} grid.", this);

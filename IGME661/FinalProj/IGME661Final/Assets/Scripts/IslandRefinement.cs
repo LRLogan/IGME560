@@ -3,184 +3,318 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Island-specific rules applied to a solved wave, before rendering. The temporary
-/// height view is sufficient because this model has solid columns without caves.
-/// Add new refinement rules here; the general WFC solver does not need to change.
+/// Post-WFC shape rules. Build distinct, nested terraces from the solved coastline
+/// and height preferences, then rebuild and validate the full 3D grid.
 /// </summary>
 public static class IslandRefinement
 {
-    /// <summary>
-    /// Accepts a fully solved IslandShape wave. Returns a separate, fully collapsed
-    /// grid, leaving the input untouched.
-    /// A rule that cannot be satisfied rejects the attempt so the generator can retry.
-    /// </summary>
+    private const int MinimumLedgeArea = 4;
+    private static readonly Vector2Int[] Steps =
+        { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down };
+
+    /// <summary>Leaves the solved input untouched. An impossible layout rejects the attempt.</summary>
     public static bool TryRefine(WFCGrid solved, int peakHeight, out WFCGrid result)
     {
         if (solved == null)
             throw new ArgumentNullException(nameof(solved));
         result = null;
         WFCGrid limits = IslandShape.CreateGrid(solved.Size, peakHeight);
-        var heights = new int[solved.Size.x, solved.Size.z];
+        var raw = new int[solved.Size.x, solved.Size.z];
+        var footprint = new bool[solved.Size.x, solved.Size.z];
         for (int z = 0; z < solved.Size.z; z++)
             for (int x = 0; x < solved.Size.x; x++)
                 for (int y = 0; y < solved.Size.y; y++)
                     if (solved.GetTile(new Vector3Int(x, y, z)) != IslandShape.Air)
-                        heights[x, z] = y + 1;
+                    {
+                        raw[x, z] = y + 1;
+                        footprint[x, z] = true;
+                    }
 
-        // Rule order matters: terrace growth may add shoreline cells, so test
-        // coastline topology afterwards. Put future shape rules before validation.
-        // Merging a small lower region into a higher terrace can split another
-        // region. Repeat until stable. Every change raises cells, bounded by the
-        // peak and footprint, so this loop cannot oscillate or grow indefinitely.
-        bool changed;
-        do
+        // Keep the main island, remove stray islets, and close enclosed sea holes.
+        var main = new bool[solved.Size.x, solved.Size.z];
+        var pending = new Queue<Vector2Int>();
+        var summit = new Vector2Int(solved.Size.x / 2, solved.Size.z / 2);
+        if (!footprint[summit.x, summit.y])
+            return false;
+        main[summit.x, summit.y] = true;
+        pending.Enqueue(summit);
+        Flood(footprint, main, pending, true);
+        footprint = main;
+        FillHoles(footprint);
+
+        // Preserve a layout that already meets the rules. Besides avoiding needless
+        // edits, this makes repeated refinement stable instead of replanning forever.
+        int[,] heights = raw;
+        if (!HasLayerStructure(heights, peakHeight))
         {
-            if (!GrowTerraces(heights, limits, peakHeight, out changed))
+            heights = new int[solved.Size.x, solved.Size.z];
+            if (!BuildLayers(raw, footprint, limits, peakHeight, heights)
+                || !HasLayerStructure(heights, peakHeight))
                 return false;
         }
-        while (changed);
-        if (HasDiagonalCoastContact(heights))
+        if (HasDiagonalCoastContact(footprint))
             return false;
 
-        // Rebuild Ground* Surface Air* columns instead of changing individual voxels.
-        // Pin against the original model limits so no boundary or summit pin is lost.
+        // Reconstruct supported Ground* Surface Air* columns against the model's
+        // initial restrictions. Never restore an option forbidden by a model pin.
         for (int cell = 0; cell < limits.CellCount; cell++)
         {
             Vector3Int p = limits.GetPosition(cell);
-            limits.Pin(p, TileAtHeight(p.y, heights[p.x, p.z]));
+            int height = heights[p.x, p.z];
+            limits.Pin(p, p.y >= height ? IslandShape.Air
+                : p.y == height - 1 ? IslandShape.Surface : IslandShape.Ground);
         }
-
-        // A fully pinned wave still needs propagation: this catches contradictions
-        // with both initial constraints and adjacency rules, including future changes.
         if (!new WaveFunctionCollapse(IslandShape.CreateRules()).TrySolve(limits, 0))
             return false;
         result = limits;
         return true;
     }
 
-    private static int TileAtHeight(int y, int height) => y >= height ? IslandShape.Air
-        : y == height - 1 ? IslandShape.Surface : IslandShape.Ground;
-
-    private static bool GrowTerraces(int[,] heights, WFCGrid limits, int peakHeight, out bool changed)
+    private static bool HasLayerStructure(int[,] heights, int peakHeight)
     {
-        changed = false;
-        // Higher platforms get first choice. A lower outcrop can join a higher
-        // platform, but never cuts one down. Height-one beaches may remain small.
-        for (int height = peakHeight; height >= 2; height--)
-        {
-            var visited = new bool[limits.Size.x, limits.Size.z];
-            for (int z = 0; z < limits.Size.z; z++)
+        int width = heights.GetLength(0), depth = heights.GetLength(1), area = 0;
+        var exposed = new int[peakHeight + 1];
+        for (int z = 0; z < depth; z++)
+            for (int x = 0; x < width; x++)
             {
-                for (int x = 0; x < limits.Size.x; x++)
+                int height = heights[x, z];
+                if (height < 0 || height > peakHeight) return false;
+                exposed[height]++;
+                if (height == 0) continue;
+                area++;
+                foreach (Vector2Int step in Steps)
                 {
-                    if (heights[x, z] != height || visited[x, z])
-                        continue;
-
-                    List<Vector2Int> terrace = FindTerrace(heights, x, z, visited);
-                    int bestX = -1;
-                    int bestZ = -1;
-                    int bestHeight = height;
-                    int bestCost = int.MaxValue;
-                    // A same-height region needs one flat 2x2 core. Its edges can
-                    // remain irregular, instead of requiring every cell to be square.
-                    // Prefer the least added height; an existing core costs zero.
-                    foreach (Vector2Int cell in terrace)
-                    {
-                        for (int patchZ = cell.y - 1; patchZ <= cell.y; patchZ++)
-                        {
-                            for (int patchX = cell.x - 1; patchX <= cell.x; patchX++)
-                            {
-                                int cost = PatchCost(heights, limits, patchX, patchZ, height, out int targetHeight);
-                                if (cost >= 0 && cost < bestCost)
-                                {
-                                    bestCost = cost;
-                                    bestX = patchX;
-                                    bestZ = patchZ;
-                                    bestHeight = targetHeight;
-                                }
-                            }
-                        }
-                    }
-
-                    if (bestX < 0)
+                    int nx = x + step.x, nz = z + step.y;
+                    if (nx >= 0 && nz >= 0 && nx < width && nz < depth
+                        && heights[nx, nz] > 0 && Math.Abs(height - heights[nx, nz]) > 1)
                         return false;
-                    changed |= bestCost > 0;
-                    for (int dz = 0; dz < 2; dz++)
-                        for (int dx = 0; dx < 2; dx++)
-                            heights[bestX + dx, bestZ + dz] = bestHeight;
                 }
             }
+        if (peakHeight > 1 && exposed[peakHeight] > Math.Max(4, area / (peakHeight * 2)))
+            return false;
+
+        for (int height = 1; height <= peakHeight; height++)
+        {
+            if (exposed[height] < MinimumLedgeArea) return false;
+            bool landing = height == 1;
+            var layer = new bool[width, depth];
+            var connected = new bool[width, depth];
+            var pending = new Queue<Vector2Int>();
+            for (int z = 0; z < depth; z++)
+                for (int x = 0; x < width; x++)
+                {
+                    layer[x, z] = heights[x, z] >= height;
+                    if (layer[x, z] && pending.Count == 0)
+                    {
+                        connected[x, z] = true;
+                        pending.Enqueue(new Vector2Int(x, z));
+                    }
+                    if (x + 1 < width && z + 1 < depth && heights[x, z] == height
+                        && heights[x + 1, z] == height && heights[x, z + 1] == height
+                        && heights[x + 1, z + 1] == height)
+                        landing = true;
+                }
+            if (!landing) return false;
+            Flood(layer, connected, pending, true);
+            var filled = (bool[,])layer.Clone();
+            FillHoles(filled);
+            for (int z = 0; z < depth; z++)
+                for (int x = 0; x < width; x++)
+                    if (layer[x, z] != connected[x, z] || layer[x, z] != filled[x, z])
+                        return false; // No isolated upper outcrops or enclosed pits.
         }
         return true;
     }
 
-    private static List<Vector2Int> FindTerrace(int[,] heights, int x, int z, bool[,] visited)
+    private static bool BuildLayers(int[,] raw, bool[,] footprint, WFCGrid limits,
+        int peakHeight, int[,] heights)
     {
-        var cells = new List<Vector2Int> { new Vector2Int(x, z) };
-        var found = new HashSet<Vector2Int> { cells[0] };
-        // The list doubles as a flood-fill queue. Include previously visited cells:
-        // growing a patch may have joined a region that already has a terrace core.
-        for (int i = 0; i < cells.Count; i++)
-        {
-            Vector2Int cell = cells[i];
-            visited[cell.x, cell.y] = true;
-            foreach (Vector2Int step in new[] { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down })
+        int area = Count(footprint);
+        // Every requested elevation needs visible land. A tiny footprint cannot
+        // support many meaningful terraces, even when a tall column would fit.
+        if (area / MinimumLedgeArea < peakHeight)
+            return false;
+        ApplyLayer(heights, footprint, 1);
+        if (peakHeight == 1)
+            return true;
+
+        var upper = new bool[limits.Size.x, limits.Size.z];
+        for (int z = 0; z < limits.Size.z; z++)
+            for (int x = 0; x < limits.Size.x; x++)
             {
-                Vector2Int next = cell + step;
-                if (next.x >= 0 && next.y >= 0 && next.x < heights.GetLength(0) && next.y < heights.GetLength(1)
-                    && heights[next.x, next.y] == heights[x, z] && found.Add(next))
-                    cells.Add(next);
+                var p = new Vector3Int(x, peakHeight - 1, z);
+                var options = limits.GetOptions(limits.GetIndex(p));
+                upper[x, z] = options.Count == 1 && options[0] == IslandShape.Surface;
             }
+
+        // Keep the summit small. WFC height preferences choose its extra cells;
+        // reserved area prevents repair from promoting the whole island to the top.
+        if (!GrowLayer(upper, footprint, raw, Math.Max(4, area / (peakHeight * 2)), peakHeight))
+            return false;
+        FillHoles(upper);
+        if (Count(upper) > area - MinimumLedgeArea * (peakHeight - 1))
+            return false;
+        ApplyLayer(heights, upper, peakHeight);
+
+        for (int height = peakHeight - 1; height >= 2; height--)
+        {
+            var layer = (bool[,])upper.Clone();
+            // A one-cell apron on existing land prevents multi-level INTERNAL
+            // drops. At the shoreline the apron stops, allowing exposed cliffs.
+            for (int z = 0; z < limits.Size.z; z++)
+                for (int x = 0; x < limits.Size.x; x++)
+                    if (upper[x, z])
+                        foreach (Vector2Int step in Steps)
+                        {
+                            int nx = x + step.x, nz = z + step.y;
+                            if (Inside(layer, nx, nz) && footprint[nx, nz])
+                                layer[nx, nz] = true;
+                        }
+
+            // Reserve a flat landing outside the upper tier. It will remain
+            // exposed at this height; lower layers cannot overwrite it later.
+            if (!AddLanding(layer, upper, footprint, raw, height))
+                return false;
+            int target = Math.Max(Count(layer), area * (peakHeight - height + 1) / peakHeight);
+            int cap = area - MinimumLedgeArea * (height - 1);
+            if (Count(layer) > cap || !GrowLayer(layer, footprint, raw, Math.Min(target, cap), height))
+                return false;
+            FillHoles(layer);
+            if (Count(layer) > cap)
+                return false;
+            ApplyLayer(heights, layer, height);
+            upper = layer;
         }
-        return cells;
+        return true;
     }
 
-    private static int PatchCost(int[,] heights, WFCGrid limits, int x, int z, int height, out int targetHeight)
+    private static bool AddLanding(bool[,] layer, bool[,] upper, bool[,] footprint, int[,] raw, int height)
     {
-        targetHeight = height;
-        if (x < 0 || z < 0 || x + 1 >= limits.Size.x || z + 1 >= limits.Size.z)
-            return -1;
-        for (int dz = 0; dz < 2; dz++)
-            for (int dx = 0; dx < 2; dx++)
-                targetHeight = Math.Max(targetHeight, heights[x + dx, z + dz]);
-        int cost = 0;
-        for (int dz = 0; dz < 2; dz++)
-        {
-            for (int dx = 0; dx < 2; dx++)
+        int bestX = -1, bestZ = -1, bestScore = int.MinValue;
+        for (int z = 0; z < layer.GetLength(1) - 1; z++)
+            for (int x = 0; x < layer.GetLength(0) - 1; x++)
             {
-                int current = heights[x + dx, z + dz];
-                for (int y = 0; y < limits.Size.y; y++)
+                bool legal = true, touches = false;
+                int score = 0;
+                for (int dz = 0; dz < 2; dz++)
+                    for (int dx = 0; dx < 2; dx++)
+                    {
+                        int nx = x + dx, nz = z + dz;
+                        legal &= footprint[nx, nz] && !upper[nx, nz];
+                        touches |= layer[nx, nz] || Neighbors(layer, nx, nz) > 0;
+                        score += (layer[nx, nz] ? 8 : 0) + Math.Min(raw[nx, nz], height);
+                    }
+                if (legal && touches && score > bestScore)
                 {
-                    var p = new Vector3Int(x + dx, y, z + dz);
-                    var options = limits.GetOptions(limits.GetIndex(p));
-                    bool allowed = false;
-                    for (int i = 0; i < options.Count; i++)
-                        if (options[i] == TileAtHeight(y, targetHeight))
-                            allowed = true;
-                    if (!allowed)
-                        return -1;
+                    bestX = x; bestZ = z; bestScore = score;
                 }
-                cost += targetHeight - current;
             }
-        }
-        return cost;
+        if (bestX < 0)
+            return false;
+        for (int dz = 0; dz < 2; dz++)
+            for (int dx = 0; dx < 2; dx++)
+                layer[bestX + dx, bestZ + dz] = true;
+        return true;
     }
 
-    /// <summary>Reject both checkerboard orientations, even if connected elsewhere.</summary>
-    private static bool HasDiagonalCoastContact(int[,] heights)
+    private static bool GrowLayer(bool[,] layer, bool[,] footprint, int[,] raw, int target, int height)
     {
-        for (int z = 0; z < heights.GetLength(1) - 1; z++)
+        int count = Count(layer);
+        while (count < target)
         {
-            for (int x = 0; x < heights.GetLength(0) - 1; x++)
+            int bestX = -1, bestZ = -1, bestScore = int.MinValue;
+            for (int z = 0; z < layer.GetLength(1); z++)
+                for (int x = 0; x < layer.GetLength(0); x++)
+                {
+                    if (layer[x, z] || !footprint[x, z])
+                        continue;
+                    int neighbors = Neighbors(layer, x, z);
+                    // Prefer compact, connected growth, then the original wave's
+                    // taller columns. Ties use stable scan order for reproducibility.
+                    int score = neighbors * 8 + Math.Min(raw[x, z], height);
+                    if (neighbors > 0 && score > bestScore)
+                    {
+                        bestX = x; bestZ = z; bestScore = score;
+                    }
+                }
+            if (bestX < 0)
+                return false;
+            layer[bestX, bestZ] = true;
+            count++;
+        }
+        return true;
+    }
+
+    private static void ApplyLayer(int[,] heights, bool[,] layer, int height)
+    {
+        for (int z = 0; z < layer.GetLength(1); z++)
+            for (int x = 0; x < layer.GetLength(0); x++)
+                if (layer[x, z])
+                    heights[x, z] = Math.Max(heights[x, z], height);
+    }
+
+    private static int Count(bool[,] mask)
+    {
+        int count = 0;
+        foreach (bool value in mask)
+            if (value) count++;
+        return count;
+    }
+
+    private static bool Inside(bool[,] mask, int x, int z) =>
+        x >= 0 && z >= 0 && x < mask.GetLength(0) && z < mask.GetLength(1);
+
+    private static int Neighbors(bool[,] mask, int x, int z)
+    {
+        int count = 0;
+        foreach (Vector2Int step in Steps)
+            if (Inside(mask, x + step.x, z + step.y) && mask[x + step.x, z + step.y])
+                count++;
+        return count;
+    }
+
+    private static void FillHoles(bool[,] mask)
+    {
+        var outside = new bool[mask.GetLength(0), mask.GetLength(1)];
+        var pending = new Queue<Vector2Int>();
+        for (int z = 0; z < mask.GetLength(1); z++)
+            for (int x = 0; x < mask.GetLength(0); x++)
+                if ((x == 0 || z == 0 || x == mask.GetLength(0) - 1 || z == mask.GetLength(1) - 1)
+                    && !mask[x, z])
+                {
+                    outside[x, z] = true;
+                    pending.Enqueue(new Vector2Int(x, z));
+                }
+        Flood(mask, outside, pending, false);
+        for (int z = 0; z < mask.GetLength(1); z++)
+            for (int x = 0; x < mask.GetLength(0); x++)
+                if (!outside[x, z]) mask[x, z] = true;
+    }
+
+    private static void Flood(bool[,] mask, bool[,] visited, Queue<Vector2Int> pending, bool value)
+    {
+        while (pending.Count > 0)
+        {
+            Vector2Int p = pending.Dequeue();
+            foreach (Vector2Int step in Steps)
             {
-                bool a = heights[x, z] > 0;
-                bool b = heights[x + 1, z] > 0;
-                bool c = heights[x, z + 1] > 0;
-                bool d = heights[x + 1, z + 1] > 0;
-                if (a == d && b == c && a != b)
-                    return true;
+                Vector2Int n = p + step;
+                if (Inside(mask, n.x, n.y) && !visited[n.x, n.y] && mask[n.x, n.y] == value)
+                {
+                    visited[n.x, n.y] = true;
+                    pending.Enqueue(n);
+                }
             }
         }
+    }
+
+    private static bool HasDiagonalCoastContact(bool[,] land)
+    {
+        for (int z = 0; z < land.GetLength(1) - 1; z++)
+            for (int x = 0; x < land.GetLength(0) - 1; x++)
+                if (land[x, z] == land[x + 1, z + 1] && land[x + 1, z] == land[x, z + 1]
+                    && land[x, z] != land[x + 1, z])
+                    return true;
         return false;
     }
 }

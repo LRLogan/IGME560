@@ -2,16 +2,35 @@
 
 ## Run it
 
-1. Open this project in Unity **6000.3.19f1** and open `Assets/Scenes/Generator.unity` (or another scene).
-2. Add an empty GameObject named `Island` and add the **Generator** component. Unity also adds **GenSettings**.
-3. Leave the defaults and enter Play Mode. Colored cubes show a single small terraced island. Select the object and press **F** in the Scene view to frame it; the existing game camera is not repositioned automatically.
+1. Open this project in Unity **6000.3.19f1** and open `Assets/Scenes/Generator.unity`.
+2. The existing **Generator** object's **GenSettings** component is wired to the assets in `Assets/Prefabs/GridTiles`. For another scene, add **Generator** to an empty object; Unity also adds **GenSettings**, whose Reset callback supplies the included prefabs. For an existing settings component, its context menu **Use GridTiles Prefabs** restores those assignments.
+3. Enter Play Mode to generate the island from those prefabs. Select the object and press **F** in the Scene view to frame it; the existing game camera is not repositioned automatically.
 4. Change **Seed** for another result. During Play Mode, use the Generator component's context menu **Generate Island** or **Clear Island**. Generation happens on Start by default; disable **Generate On Start** to call `Generate()` yourself.
 
-No prefab, material, scene setup tool, additional package, or manager is required. `SimManager` and `Utils` remain the original unused placeholders. Generation is synchronous and intended for small grids, not large worlds.
+The supplied prefabs are used directly; there is no debug cube fallback. No additional package or manager is required. `SimManager` and `Utils` remain the original unused placeholders. Generation is synchronous and intended for small grids, not large worlds.
 
 The default grid is **9 X × 4 Y × 9 Z**, including its empty border and air above the land. The peak is three occupied cells high. All cells are cubes of **Cell Size** local units; keep the generator transform uniformly scaled. Air is empty space, including water columns. An ocean mesh and decorations are future additions.
 
-Optional **Ground Prefab** and **Surface Prefab** replace the cubes. Prefabs should have centered pivots and a one-unit cubic footprint at their authored root scale. The generator multiplies that scale by Cell Size. Optional materials override every child renderer's shared material; otherwise prefab materials are preserved. Green and brown colors are applied only to fallback cubes. This first model uses full blocks, so coast corners, slopes, rotations, and decorative tiles need additional states and rules later.
+**GenSettings** exposes four independent prefab slots:
+
+| Setting | Included asset | Used for |
+| --- | --- | --- |
+| Ground Prefab | `FlatSandTile` | Solid buried cells; replace when a separate ground tile is available. |
+| Surface Prefab | `FlatGrassTile` | Exposed flat surfaces above the beach layer. |
+| Sand Prefab | `FlatSandTile` | Exposed flat cells at the lowest elevation. |
+| Ramp Prefab | `GrassRampTile` | Exposed, correctly attached one-level stairs. Empty disables stairs. |
+
+All three supplied prefabs occupy a unit cube after their authored **-90° X rotation and scale 100**, with a bottom-centered pivot. The generator preserves those transforms, replaces their saved scene positions, and multiplies their scale by **Cell Size**. It places cells at their floor height, avoiding the half-cell offset used by the old debug cubes. Replacement prefabs should likewise occupy a unit cell at their authored scale. **Prefab Offset** adjusts for another pivot; for example `(0, 0.5, 0)` accommodates a centered unit cube.
+
+The imported prefab materials are preserved unless the optional Ground Material or Surface Material override is set. Surface Material also applies to sand and stairs. Clearing an override returns to the prefab's own material slots. Coast corners, decorative tiles, and specialized cliff meshes remain future additions.
+
+## Stair attachment
+
+`IslandRamps.Plan` runs after terrain refinement and before rendering. It selects up to **Ramps Per Level** stairs at each elevation; zero disables them. A stair replaces the **upper** surface cell of a one-level transition. Behind its low end must be a flat landing one level below; ahead of its high end must be a flat surface at the same elevation as the ramp cell. The entire ramp column and both landing columns must be clear above their surfaces. A ramp can never be a buried ground cell or have a tile over it. Stairs are also forbidden in the ground, grass-flat, and sand-flat prefab slots.
+
+The included stair rises toward authored **-Z**. **Ramp Yaw Offset = 180** corrects that to +Z before the generator rotates it toward the selected uphill neighbor. Change this setting when replacing the stair with a differently oriented asset. Authored X rotation is preserved. A first tread one quarter of a cell above the lower landing is intentional for the four-step model.
+
+Ramp selection reserves its upper and lower landings as flat cells, so another ramp cannot replace either. If no valid connection fits, that elevation receives no ramp. This is a small attachment pass, not pathfinding or a guarantee that every terrace is traversable. It changes the visual tile choice without changing the solver's Air/Ground/Surface IDs or the refined terrain's heights.
 
 ## Responsibilities
 
@@ -21,8 +40,9 @@ Optional **Ground Prefab** and **Surface Prefab** replace the cubes. Prefabs sho
 | `Assets/Scripts/WFCRules.cs` | Six directions, positive tile weights, explicit adjacency relations. |
 | `Assets/Scripts/WaveFunctionCollapse.cs` | General tiled WFC solver; no island or rendering knowledge. |
 | `Assets/Scripts/IslandShape.cs` | Island tile IDs, adjacency rules, footprint/summit pins, generation orchestration, connectivity, and retries. |
-| `Assets/Scripts/IslandRefinement.cs` | Post-WFC terrace growth and diagonal coastline rejection; rebuilds and validates a separate 3D grid. |
-| `Assets/Scripts/GenSettings.cs` | Inspector configuration and optional visuals for one island. |
+| `Assets/Scripts/IslandRefinement.cs` | Post-WFC layer planning, exposed ledges, interior transitions, pit cleanup, and coastline validation; rebuilds a separate 3D grid. |
+| `Assets/Scripts/IslandRamps.cs` | Pure grid rules for exposed stairs, uphill orientation, and reserved flat landings. |
+| `Assets/Scripts/GenSettings.cs` | Inspector configuration, replaceable prefab slots, and stair/pivot settings. |
 | `Assets/Scripts/Generator.cs` | Play Mode entry point and rendering; owns and clears only its generated child objects. |
 
 The grid, rules, solver, island model, and refinement pass are ordinary C# classes. They use Unity's integer vector value types for coordinates but do not call scene or native engine APIs. There is no singleton, event framework, per-frame generation, or dependency injection layer.
@@ -53,28 +73,35 @@ Tile IDs are `Air = 0`, `Ground = 1`, and `Surface = 2`.
 
 Consequently, a column is empty or follows `Ground* Surface Air*`: no floating blocks, caves, or buried surface tiles. The model treats land at Y=0 as supported below the grid.
 
-Horizontally, all pairs are allowed, including **Ground–Air**. An exposed ground side forms a cliff, so neighboring columns can differ by more than one cell. The vertical rules still prevent floating terrain. Cliff faces currently use the existing ground prefab/material; no new tile art or decorative cliff system is required.
+The raw WFC model allows all horizontal pairs, including **Ground–Air**. The refinement pass then limits adjacent **land** columns to a one-cell height difference. Larger drops are allowed where land faces the ocean, producing coastal cliffs without deep drops inside surrounding terrain. The vertical rules still prevent floating blocks. Cliff faces use the existing ground prefab/material.
 
-The XZ border, cells outside a central ellipse, and all layers at or above Peak Height are pinned to air. A 2×2 summit at `PeakHeight - 1`, close to the center, seeds a substantial main platform. Propagation supplies its supporting ground. The ellipse is an outer envelope; WFC chooses the remaining columns before refinement. Peak Height must be between 1 and `Size.y - 1`; cliffs no longer require enough horizontal space for a staircase to the water.
+The XZ border, cells outside a central ellipse, and all layers at or above Peak Height are pinned to air. A 2×2 summit at `PeakHeight - 1`, close to the center, anchors the main platform. Peak Height must fit vertically and leave room for at least four exposed cells at every elevation. Settings that cannot satisfy even that minimum within the ellipse are rejected early. Particular solved coastlines may still lack room for the required landings, so generation retains bounded retries.
 
-Local adjacency does **not** guarantee a globally connected island. A four-neighbor flood fill of the refined footprint rejects disconnected results and triggers a retry. Vertical support then ensures the whole landmass is connected. This is rejection sampling, not a global WFC connectivity constraint. Small water holes are allowed if they do not introduce the diagonal pattern below. Exact land area is not prescribed, and a valid solution is not guaranteed within a finite attempt budget. Air Weight affects the raw wave; it is not a target water percentage after terrain has been expanded.
+Local adjacency does **not** guarantee a globally connected island. Refinement keeps the landmass connected to the summit and removes stray islets. It closes enclosed water holes and requires connected upper layers without enclosed lower basins. A final connectivity check remains in the generator. These are project shape rules, not global constraints inside the WFC solver. Air Weight influences the raw coastline and height preferences, not a target final water percentage.
 
 ## Refinement after WFC
 
-The sequence is **WFC → terrace growth → coastline rejection → 3D model validation → connectivity → rendering**. The core solver is unchanged. The output is constrained WFC followed by project-specific refinement, rather than an untouched WFC sample.
+The sequence is **WFC → main landmass/pit cleanup → distinct layer planning → shape validation → 3D model validation → rendering**. The core solver is unchanged. The output is a WFC coastline and height preferences followed by a project-specific terrace planner, rather than an untouched WFC sample.
 
 `IslandRefinement.TryRefine(solved, peakHeight, out result)` reads a temporary XZ array of column heights. This is only an editing view of the solved 3D terrain; the final output is still a full `WFCGrid`. It leaves its input untouched, including on failure.
 
-1. **Grow meaningful terraces.** Each cardinally connected region at the same height, above the height-one beach layer, must contain a flat 2×2 core. For a region without one, examine the 2×2 patches touching its cells and select the legal patch requiring the least added height. Raise complete supporting columns to form that platform. If the patch overlaps higher land, join that higher terrace rather than cutting it down. Irregular edges can remain attached to a broad core; every raised cell does not have to be part of a square.
-2. **Repeat growth until stable.** A merge can split a lower region, so reassess regions after changes. Growth only raises heights within the fixed footprint and height cap; it cannot oscillate. If no legal patch can incorporate a region, reject the attempt. Height-one beach cells are exempt from the terrace-size rule.
-3. **Reject diagonal coastline contacts.** Examine every 2×2 XZ window. Reject exactly the two checkerboard patterns: land on one diagonal and water on the other. This applies even when the land cells connect elsewhere. The rule rejects the result rather than silently filling its water cells.
-4. **Rebuild and validate.** Reconstruct complete `Ground* Surface Air*` columns, pin them against a fresh copy of the model's initial restrictions, then run propagation on the fully pinned grid. This reuses the solver to verify boundary pins, summit pins, and adjacency, without making another random observation. The generator then checks whole-island connectivity.
+1. **Preserve good layouts.** If the incoming layout already meets the layer rules, keep it. Running refinement on its own accepted output therefore makes no further changes.
+2. **Limit the summit footprint.** Start from the pinned 2×2 summit, then allow only a small area of extra cells: `max(4, landArea / (2 * peakHeight))`. Prefer connected, compact growth and use the raw WFC heights to choose among locations. This gives the upper platform a smaller silhouette instead of raising all neighbors to its height.
+3. **Reserve visible lower layers.** Work downward from the summit. Every elevation, including the beach, must retain at least four exposed cells. Each raised elevation also needs an exposed flat 2×2 landing **outside** the tier above it. The lower tier can grow toward its share of the footprint, but its budget reserves space for every remaining lower elevation. Layer footprints are therefore distinct, not repeated copies of one stack.
+4. **Support interior transitions.** Surround each upper footprint with a one-cell apron wherever underlying island land exists. This guarantees at most a one-level drop between neighboring land columns. Stop the apron at the shoreline so larger sea-facing cliffs remain possible.
+5. **Remove enclosed pits.** At every elevation, flood-fill the exterior of the layer. Fill enclosed lower areas during planning, then verify that no such holes remain. Also require the footprint at or above each elevation to be cardinally connected, preventing separate raised outcrops.
+6. **Validate the coastline.** Reject any remaining 2×2 checkerboard with land on one diagonal and water on the other. Earlier hole cleanup can resolve some raw checkerboards; the accepted output must contain none.
+7. **Rebuild and validate the model.** Reconstruct complete `Ground* Surface Air*` columns, pin them against a fresh copy of the model's initial restrictions, then propagate the fully pinned grid. This verifies boundary pins, summit pins, and adjacency without another random observation. The generator retains its final whole-island connectivity check.
 
 To add another refinement rule, add a focused method in `IslandRefinement` and call it before rebuilding. Keep rule order explicit. A later edit must preserve earlier rules or cause them to be checked again. Keeping these rules in one small class avoids a rule registry or a second general solver.
 
-The current 2×2 minimum is deliberately fixed for this small prototype. It can be exposed as a setting when a different terrace size is actually needed. This pass can add land and merge elevations; it does not preserve exact area, tile frequencies, or every detail of the raw wave. Custom cliff meshes, smooth slopes, erosion, and caves remain outside its scope.
+The four-cell minimum and 2×2 landings are fixed for this small prototype. These rules were chosen from the supplied images' smaller upper platforms, broad exposed ledges, and coastal rock faces. The pass can lower unnecessary spikes, fill enclosed holes, and remove detached islets; it does not preserve raw tile frequencies or every raw elevation. Coastlines, the wave's height preferences, and available landings still provide variation. Custom cliff meshes, smooth slopes, waterfalls, and caves remain outside its scope.
 
-Validation on December 7, 2026 used a temporary .NET harness against the installed Unity managed libraries. All runtime scripts compiled, and 400 seed/configuration cases across four grid sizes passed, with each generated twice. Checks covered terrace cores, support, model pins, connectivity, diagonal coast patterns, cliff preservation, stable repeated refinement, invalid/impossible inputs, and generic six-direction propagation. Play Mode rendering was not verified. The harness lives under the ignored `Temp/RefinementChecks` folder rather than restoring the removed standalone test project.
+Validation on December 7, 2026 used a temporary .NET harness against the installed Unity managed libraries. All runtime scripts compiled. 600 seed/configuration cases across six sizes and peaks 1–4 passed, each generated twice and refined again. Checks covered reserved area at every elevation, flat landings, one-level interior transitions, connected upper layers, enclosed pits, support, pins, coast topology, coastal cliffs, deterministic generation, and stable repeated refinement. A saturated plateau with an enclosed pit reproduced the reported failure and now refines into distinct layers.
+
+For 100 default starting seeds, average summit coverage fell from **90.7%** of exposed land to **15.6%**. Four before/after diagnostic geometry renders were inspected against the supplied references. These are generated height previews, not Unity screenshots; Play Mode appearance remains unverified. Current checks and comparison images are under the ignored `Temp/LayerChecks` folder. The former `Temp/RefinementChecks` harness tests the previous rules.
+
+The later GridTiles integration was checked separately on December 7, 2026. A temporary harness passed 5,153 assertions across 100 seeded islands and ramp caps 1–3, including all four orientations, clear headroom, correct landings, disabled ramps, deterministic placement, and unchanged terrain. An actual Unity Play Mode check of the configured Generator scene produced 42 prefab tiles: 19 buried blocks, 8 beach cells, 13 grass flats, and 2 stairs. Mesh identity and cell bounds matched the assigned assets, with maximum bounds error below `0.000001` units and no errors recorded by the check. The temporary additive scene check restored the previously active scene afterwards. It did not reposition the scene's game camera or add colliders to the supplied prefabs.
 
 ## Extending it
 

@@ -37,8 +37,13 @@ public static class IslandShape
         if (size.x < 5 || size.z < 5 || size.y < 2)
             throw new ArgumentOutOfRangeException(nameof(size), "Use at least 5 x 2 x 5 cells (X, Y, Z).");
 
-        // Cliffs no longer need a staircase to the water. Leave an air layer above.
-        int maxPeak = size.y - 1;
+        // Each requested elevation needs four visible cells, including the beach.
+        // A tall tower may fit vertically but cannot supply distinct island layers.
+        int footprintArea = 0;
+        for (int z = 1; z < size.z - 1; z++)
+            for (int x = 1; x < size.x - 1; x++)
+                if (InsideFootprint(size, x, z)) footprintArea++;
+        int maxPeak = Math.Min(size.y - 1, footprintArea / 4);
         if (peakHeight < 1 || peakHeight > maxPeak)
             throw new ArgumentOutOfRangeException(nameof(peakHeight), $"Peak height must be 1..{maxPeak} for this grid.");
     }
@@ -47,28 +52,31 @@ public static class IslandShape
     {
         Validate(size, peakHeight);
         var grid = new WFCGrid(size, 3);
-        double centerX = (size.x - 1) * 0.5;
-        double centerZ = (size.z - 1) * 0.5;
 
         for (int cell = 0; cell < grid.CellCount; cell++)
         {
             Vector3Int p = grid.GetPosition(cell);
-            double x = (p.x - centerX) / ((size.x - 2) * 0.5);
-            double z = (p.z - centerZ) / ((size.z - 2) * 0.5);
-            bool border = p.x == 0 || p.z == 0 || p.x == size.x - 1 || p.z == size.z - 1;
-
             // This ellipse is only an outer bound, not a precomputed height map.
             // WFC still decides which interior columns exist and how high they rise.
-            if (border || x * x + z * z > 1 || p.y >= peakHeight)
+            if (!InsideFootprint(size, p.x, p.z) || p.y >= peakHeight)
                 grid.Pin(p, Air);
         }
 
         // Seed a small summit rather than a single peak. WFC fills around this
-        // composition, and the refinement pass grows other narrow raised areas.
+        // composition; refinement reserves exposed lower terraces around it.
         for (int z = size.z / 2 - 1; z <= size.z / 2; z++)
             for (int x = size.x / 2 - 1; x <= size.x / 2; x++)
                 grid.Pin(new Vector3Int(x, peakHeight - 1, z), Surface);
         return grid;
+    }
+
+    private static bool InsideFootprint(Vector3Int size, int x, int z)
+    {
+        if (x <= 0 || z <= 0 || x >= size.x - 1 || z >= size.z - 1)
+            return false;
+        double dx = (x - (size.x - 1) * 0.5) / ((size.x - 2) * 0.5);
+        double dz = (z - (size.z - 1) * 0.5) / ((size.z - 2) * 0.5);
+        return dx * dx + dz * dz <= 1;
     }
 
     /// <summary>

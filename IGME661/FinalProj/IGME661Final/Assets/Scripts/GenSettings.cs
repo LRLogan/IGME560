@@ -13,9 +13,23 @@ public sealed class GenSettings : MonoBehaviour
     [Tooltip("Higher values favor empty space. This is a preference, not a land percentage.")]
     [SerializeField, Min(0.01f)] private float airWeight = 1.4f;
 
-    [Header("Optional visuals (unit-sized, centered prefabs)")]
+    [Header("Grid tile prefabs (unit-sized, pivot at cell floor)")]
+    [Tooltip("Solid buried blocks. Uses FlatSandTile until a separate ground tile is available.")]
     [SerializeField] private GameObject groundPrefab;
+    [Tooltip("Flat grass on exposed surfaces above beach level.")]
     [SerializeField] private GameObject surfacePrefab;
+    [Tooltip("Flat sand on exposed surfaces at the lowest elevation.")]
+    [SerializeField] private GameObject sandPrefab;
+    [Tooltip("Stairs only: selected exposed cells with clear upper and lower flat landings.")]
+    [SerializeField] private GameObject rampPrefab;
+    [Tooltip("Maximum connections per elevation. Zero disables ramps.")]
+    [SerializeField, Min(0)] private int rampsPerLevel = 1;
+    [Tooltip("Yaw correction so the prefab rises toward local +Z. Included stairs rise toward -Z.")]
+    [SerializeField] private float rampYawOffset = 180f;
+    [Tooltip("Offset from the cell floor for replacement prefabs with a different pivot.")]
+    [SerializeField] private Vector3 prefabOffset = Vector3.zero;
+
+    [Header("Optional material overrides (empty preserves prefab materials)")]
     [SerializeField] private Material groundMaterial;
     [SerializeField] private Material surfaceMaterial;
 
@@ -27,6 +41,11 @@ public sealed class GenSettings : MonoBehaviour
     public double AirWeight => airWeight;
     public GameObject GroundPrefab => groundPrefab;
     public GameObject SurfacePrefab => surfacePrefab;
+    public GameObject SandPrefab => sandPrefab;
+    public GameObject RampPrefab => rampPrefab;
+    public int RampsPerLevel => rampsPerLevel;
+    public float RampYawOffset => rampYawOffset;
+    public Vector3 PrefabOffset => prefabOffset;
     public Material GroundMaterial => groundMaterial;
     public Material SurfaceMaterial => surfaceMaterial;
 
@@ -39,5 +58,31 @@ public sealed class GenSettings : MonoBehaviour
             throw new System.ArgumentOutOfRangeException(nameof(maxAttempts));
         if (airWeight <= 0 || float.IsNaN(airWeight) || float.IsInfinity(airWeight))
             throw new System.ArgumentOutOfRangeException(nameof(airWeight), "Air weight must be finite and positive.");
+        if (groundPrefab == null || surfacePrefab == null || sandPrefab == null)
+            throw new System.ArgumentException("Assign ground, grass surface, and sand prefabs in GenSettings.");
+        if (rampsPerLevel < 0)
+            throw new System.ArgumentOutOfRangeException(nameof(rampsPerLevel));
+        if (rampPrefab != null && (rampPrefab == groundPrefab || rampPrefab == surfacePrefab || rampPrefab == sandPrefab))
+            throw new System.ArgumentException("The ramp must only occupy the ramp slot, never a flat or buried tile slot.");
     }
+
+#if UNITY_EDITOR
+    // Reset supplies defaults for newly added components. Existing scene instances
+    // keep their serialized choices; the context menu deliberately restores these assets.
+    private void Reset() => UseGridTilesPrefabs();
+
+    [ContextMenu("Use GridTiles Prefabs")]
+    private void UseGridTilesPrefabs()
+    {
+        UnityEditor.Undo.RecordObject(this, "Use GridTiles prefabs");
+        const string folder = "Assets/Prefabs/GridTiles/";
+        groundPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(folder + "FlatSandTile.prefab");
+        surfacePrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(folder + "FlatGrassTile.prefab");
+        sandPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(folder + "FlatSandTile.prefab");
+        rampPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(folder + "GrassRampTile.prefab");
+        rampYawOffset = 180f;
+        prefabOffset = Vector3.zero;
+        UnityEditor.EditorUtility.SetDirty(this);
+    }
+#endif
 }
