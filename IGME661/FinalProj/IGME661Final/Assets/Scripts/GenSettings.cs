@@ -41,7 +41,7 @@ public sealed class GenSettings : MonoBehaviour
     [SerializeField] private List<GameObject> sandDecorationPrefabs = new List<GameObject>();
     [Tooltip("Trees placed only on exposed grass, before ground cover.")]
     [SerializeField] private List<GameObject> treeDecorationPrefabs = new List<GameObject>();
-    [Tooltip("Landmarks on flat land. Placed before every other category.")]
+    [Tooltip("Landmarks on exposed grass tiles only. Placed before every other category.")]
     [SerializeField] private List<GameObject> largeDecorationPrefabs = new List<GameObject>();
     [InspectorName("Coastal Decoration Prefabs")]
     [SerializeField] private List<GameObject> costalDecorationPrefabs = new List<GameObject>();

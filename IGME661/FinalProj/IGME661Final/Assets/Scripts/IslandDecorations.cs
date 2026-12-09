@@ -177,8 +177,8 @@ public static class IslandDecorations
         }
         if (!HasHeadroom(grid, p)) return false;
         return kind == DecorationKind.Sand ? p.y == 0
-            : kind == DecorationKind.Grass || kind == DecorationKind.Tree ? p.y > 0
-            : kind == DecorationKind.Large;
+            : (kind == DecorationKind.Grass || kind == DecorationKind.Tree || kind == DecorationKind.Large)
+                && p.y > 0;
     }
 
     /// <summary>A decoration needs an exposed surface and a clear column above it.</summary>

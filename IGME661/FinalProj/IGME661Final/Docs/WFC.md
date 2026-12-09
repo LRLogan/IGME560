@@ -41,7 +41,7 @@ Ramp selection reserves its upper and lower landings as flat cells, so another r
 | Grass | Exposed grass tiles, above the lowest sand layer | Every eligible tile is considered; target 1–6 props per tile. |
 | Sand | Exposed tiles at the lowest elevation | 20% tile chance; at most 1 prop per tile. |
 | Tree | Exposed grass tiles only | 25% tile chance; at most 1 tree per tile. |
-| Large | Exposed flat land, either sand or grass | At most 2 on the entire map; placed first. |
+| Large | Exposed grass tiles only | At most 2 on the entire map; placed first. |
 | Coastal | Empty ocean columns within the configured distance from land | At most 6 on the entire map; adjacency is not required. |
 
 Grass, sand, and tree tile chances and per-tile limits are independent. The grass limit retains the serialized name `maxDecorationsPerTile` for compatibility; it now controls grass only. The `costalDecorationPrefabs` serialized spelling is likewise retained so existing assignments survive. Once a tile passes its category's chance, its target is between 1 and that category's limit. These are upper limits: collisions and available space can result in fewer objects.
