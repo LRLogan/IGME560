@@ -2,6 +2,15 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum DecorationKind 
+{ 
+    Large, 
+    Coastal, 
+    Tree, 
+    Sand, 
+    Grass 
+}
+
 /// <summary>
 /// Places static decorations after terrain and ramps. Bounds are conservative boxes
 /// in island-local space, so models need no special component or physics collider.
@@ -17,19 +26,6 @@ public static class IslandDecorations
     public static int Populate(WFCGrid grid, Transform parent, GenSettings settings,
         IReadOnlyDictionary<Vector3Int, GridDirection> ramps, int seed)
     {
-        if (settings.MaxDecorationsPerTile == 0 || settings.DecorationPrefabs == null)
-            return 0;
-        var prefabs = new List<PrefabInfo>();
-        foreach (GameObject prefab in settings.DecorationPrefabs)
-        {
-            if (prefab == null) continue;
-            if (TryGetPrefabBounds(prefab, out Bounds bounds))
-                prefabs.Add(new PrefabInfo { Prefab = prefab, Bounds = bounds });
-            else
-                Debug.LogWarning($"Decoration '{prefab.name}' has no renderer or supported collider bounds; skipped.", prefab);
-        }
-        if (prefabs.Count == 0) return 0;
-
         var reserved = new HashSet<Vector3Int>();
         foreach (var ramp in ramps)
         {
@@ -39,47 +35,150 @@ public static class IslandDecorations
             reserved.Add(ramp.Key - step + Vector3Int.down);
         }
 
-        // A separate random stream keeps decorating from changing terrain or stairs.
-        var random = new System.Random(unchecked(seed ^ 0x4D3C2B1A));
-        var placed = new List<Bounds>();
-        Transform root = new GameObject("Decorations").transform;
-        root.SetParent(parent, false);
-        float cellSize = settings.CellSize;
+        var land = new List<Vector3Int>();
         for (int cell = 0; cell < grid.CellCount; cell++)
         {
             Vector3Int p = grid.GetPosition(cell);
-            if (reserved.Contains(p) || !HasHeadroom(grid, p)) continue;
-            int target = random.Next(settings.MaxDecorationsPerTile + 1);
-            int count = 0;
-            for (int attempt = 0; attempt < settings.DecorationAttemptsPerTile && count < target; attempt++)
-            {
-                PrefabInfo choice = prefabs[random.Next(prefabs.Count)];
-                Quaternion rotation = Quaternion.Euler(0, (float)random.NextDouble() * 360f, 0)
-                    * choice.Prefab.transform.localRotation;
-                Vector3 scale = choice.Prefab.transform.localScale * cellSize;
-                Bounds shape = TransformBounds(choice.Bounds, Matrix4x4.TRS(Vector3.zero, rotation, scale));
-                // Thin flowers/planes still need a nonzero collision envelope.
-                shape.size = Vector3.Max(shape.size, Vector3.one * (cellSize * 0.001f));
-                Vector3 surface = new Vector3(p.x - (grid.Size.x - 1) * 0.5f,
-                    p.y + 1, p.z - (grid.Size.z - 1) * 0.5f) * cellSize;
-                Vector3 offset = new Vector3((float)random.NextDouble() - 0.5f, 0,
-                    (float)random.NextDouble() - 0.5f) * cellSize;
-                // Center the footprint on the chosen point and seat its lowest
-                // bound on the surface, independently of the prefab's pivot.
-                Vector3 position = surface + offset - new Vector3(shape.center.x, shape.min.y, shape.center.z);
-                Bounds candidate = new Bounds(shape.center + position, shape.size);
-                if (!CanPlace(grid, p, candidate, placed, cellSize, settings.DecorationSpacing)) continue;
+            if (!reserved.Contains(p) && HasHeadroom(grid, p)) land.Add(p);
+        }
 
-                GameObject instance = UnityEngine.Object.Instantiate(choice.Prefab, root);
-                instance.name = $"{choice.Prefab.name} ({p.x}, {p.y}, {p.z})";
-                instance.transform.localPosition = position;
-                instance.transform.localRotation = rotation;
-                instance.transform.localScale = scale;
-                placed.Add(candidate);
-                count++;
+        var population = new Population(grid, parent, settings, seed);
+        // All passes share collision reservations. Landmarks get first choice,
+        // then coastal objects and trees, before small props and dense ground cover.
+        population.Place(DecorationKind.Large, settings.LargeDecorationPrefabs, land, 1, 1, settings.MaxLargeDecorations);
+        if (settings.MaxCoastalDecorations > 0 && settings.CoastalDecorationPrefabs != null
+            && settings.CoastalDecorationPrefabs.Count > 0)
+        {
+            var ocean = new List<Vector3Int>();
+            int distance = settings.CoastalDecorationDistance;
+            for (int z = -distance; z < grid.Size.z + distance; z++)
+                for (int x = -distance; x < grid.Size.x + distance; x++)
+                {
+                    var p = new Vector3Int(x, 0, z);
+                    if (IsEligible(grid, p, DecorationKind.Coastal, distance)) ocean.Add(p);
+                }
+            population.Place(DecorationKind.Coastal, settings.CoastalDecorationPrefabs, ocean, 1, 1, settings.MaxCoastalDecorations);
+        }
+        population.Place(DecorationKind.Tree, settings.TreeDecorationPrefabs, land, settings.TreesPerTile, settings.TreeDecorationChance);
+        population.Place(DecorationKind.Sand, settings.SandDecorationPrefabs, land, settings.SandDecorationsPerTile, settings.SandDecorationChance);
+        population.Place(DecorationKind.Grass, settings.GrassDecorationPrefabs, land, settings.MaxDecorationsPerTile, settings.GrassDecorationChance);
+        return population.Count;
+    }
+
+    /// <summary>One generation's shared state; no global caches or per-frame work.</summary>
+    private sealed class Population
+    {
+        private readonly WFCGrid grid;
+        private readonly Transform parent;
+        private readonly GenSettings settings;
+        private readonly int seed;
+        private readonly List<Bounds> placed = new List<Bounds>();
+        private Transform root;
+        public int Count => placed.Count;
+
+        public Population(WFCGrid grid, Transform parent, GenSettings settings, int seed)
+        {
+            this.grid = grid;
+            this.parent = parent;
+            this.settings = settings;
+            this.seed = seed;
+        }
+
+        public void Place(DecorationKind kind, IReadOnlyList<GameObject> source, List<Vector3Int> sites,
+            int perTile, float chance, int mapLimit = int.MaxValue)
+        {
+            if (source == null || perTile == 0 || chance <= 0 || mapLimit == 0) return;
+            var prefabs = new List<PrefabInfo>();
+            foreach (GameObject prefab in source)
+            {
+                if (prefab == null) continue;
+                if (TryGetPrefabBounds(prefab, out Bounds bounds))
+                    prefabs.Add(new PrefabInfo { Prefab = prefab, Bounds = bounds });
+                else
+                    Debug.LogWarning($"Decoration '{prefab.name}' has no renderer or supported collider bounds; skipped.", prefab);
+            }
+            if (prefabs.Count == 0) return;
+
+            // Independent random streams keep a category's density changes from
+            // reshuffling the other categories. Shuffle sites to avoid scan bias.
+            var random = new System.Random(unchecked(seed ^ (0x4D3C2B1A + (int)kind * 104729)));
+            var shuffled = new List<Vector3Int>(sites);
+            for (int i = shuffled.Count - 1; i > 0; i--)
+            {
+                int j = random.Next(i + 1);
+                Vector3Int swap = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = swap;
+            }
+
+            int total = 0;
+            float cellSize = settings.CellSize;
+            foreach (Vector3Int p in shuffled)
+            {
+                if (total >= mapLimit) break;
+                if (!IsEligible(grid, p, kind, settings.CoastalDecorationDistance)
+                    || random.NextDouble() >= chance) continue;
+                // Chance selects the tile; then place at least one if it fits.
+                // Grass defaults to chance 1, unlike the sparse sand/tree passes.
+                int target = Math.Min(random.Next(1, perTile + 1), mapLimit - total);
+                int count = 0;
+                for (int attempt = 0; attempt < settings.DecorationAttemptsPerTile && count < target; attempt++)
+                {
+                    PrefabInfo choice = prefabs[random.Next(prefabs.Count)];
+                    Quaternion rotation = Quaternion.Euler(0, (float)random.NextDouble() * 360f, 0)
+                        * choice.Prefab.transform.localRotation;
+                    Vector3 scale = choice.Prefab.transform.localScale * cellSize;
+                    Bounds shape = TransformBounds(choice.Bounds, Matrix4x4.TRS(Vector3.zero, rotation, scale));
+                    shape.size = Vector3.Max(shape.size, Vector3.one * (cellSize * 0.001f));
+                    float height = kind == DecorationKind.Coastal ? settings.CoastalDecorationHeight : p.y + 1;
+                    Vector3 surface = new Vector3(p.x - (grid.Size.x - 1) * 0.5f,
+                        height, p.z - (grid.Size.z - 1) * 0.5f) * cellSize;
+                    Vector3 offset = new Vector3((float)random.NextDouble() - 0.5f, 0,
+                        (float)random.NextDouble() - 0.5f) * cellSize;
+                    Vector3 position = surface + offset - new Vector3(shape.center.x, shape.min.y, shape.center.z);
+                    Bounds candidate = new Bounds(shape.center + position, shape.size);
+                    bool clear = kind == DecorationKind.Coastal
+                        ? CanPlaceCoastal(grid, p, candidate, placed, cellSize, settings.DecorationSpacing, settings.CoastalDecorationDistance)
+                        : CanPlace(grid, p, candidate, placed, cellSize, settings.DecorationSpacing);
+                    if (!clear) continue;
+
+                    if (root == null)
+                    {
+                        root = new GameObject("Decorations").transform;
+                        root.SetParent(parent, false);
+                    }
+                    GameObject instance = UnityEngine.Object.Instantiate(choice.Prefab, root);
+                    instance.name = $"{kind}: {choice.Prefab.name} ({p.x}, {p.y}, {p.z})";
+                    instance.transform.localPosition = position;
+                    instance.transform.localRotation = rotation;
+                    instance.transform.localScale = scale;
+                    placed.Add(candidate);
+                    count++;
+                    total++;
+                }
             }
         }
-        return placed.Count;
+    }
+
+    public static bool IsEligible(WFCGrid grid, Vector3Int p, DecorationKind kind, int coastalDistance = 3)
+    {
+        if (kind == DecorationKind.Coastal)
+        {
+            if (p.y != 0) return false; // Empty ocean columns, not air ABOVE land.
+            for (int y = 0; y < grid.Size.y; y++)
+            {
+                var cell = new Vector3Int(p.x, y, p.z);
+                if (grid.Contains(cell) && grid.GetTile(cell) != IslandShape.Air) return false;
+            }
+            int nearest = int.MaxValue;
+            for (int z = 0; z < grid.Size.z; z++)
+                for (int x = 0; x < grid.Size.x; x++)
+                    if (grid.GetTile(new Vector3Int(x, 0, z)) != IslandShape.Air)
+                        nearest = Math.Min(nearest, Math.Max(Math.Abs(p.x - x), Math.Abs(p.z - z)));
+            return nearest >= 1 && nearest <= coastalDistance;
+        }
+        if (!HasHeadroom(grid, p)) return false;
+        return kind == DecorationKind.Sand ? p.y == 0
+            : kind == DecorationKind.Grass || kind == DecorationKind.Tree ? p.y > 0
+            : kind == DecorationKind.Large;
     }
 
     /// <summary>A decoration needs an exposed surface and a clear column above it.</summary>
@@ -102,6 +201,19 @@ public static class IslandDecorations
         if (!HasHeadroom(grid, surface)) return false;
         float epsilon = cellSize * 0.00001f;
         if (candidate.min.y < (surface.y + 1) * cellSize - epsilon) return false;
+        return IsClear(grid, candidate, placed, cellSize, spacing);
+    }
+
+    public static bool CanPlaceCoastal(WFCGrid grid, Vector3Int oceanCell, Bounds candidate,
+        IReadOnlyList<Bounds> placed, float cellSize, float spacing, int coastalDistance)
+    {
+        return IsEligible(grid, oceanCell, DecorationKind.Coastal, coastalDistance)
+            && IsClear(grid, candidate, placed, cellSize, spacing);
+    }
+
+    private static bool IsClear(WFCGrid grid, Bounds candidate, IReadOnlyList<Bounds> placed, float cellSize, float spacing)
+    {
+        float epsilon = cellSize * 0.00001f;
         foreach (Bounds other in placed)
             if (Overlaps(candidate, other, spacing * cellSize, epsilon)) return false;
 

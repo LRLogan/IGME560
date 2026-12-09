@@ -34,13 +34,27 @@ Ramp selection reserves its upper and lower landings as flat cells, so another r
 
 ## Decorations
 
-Add flowers, trees, or other static prop prefabs to **GenSettings → Decoration Prefabs**. No art is assumed or supplied. Empty entries are ignored, and an empty list leaves the terrain undecorated. Prefabs need renderer bounds or standard collider geometry; colliders are optional when a renderer is available.
+**GenSettings** has five independent prefab lists and distribution controls. The Generator scene is assigned to the corresponding folders under `Assets/Prefabs/Decorations`: `grass`, `sand`, `forest trees`, `Large`, and `coastal`. The new lists were empty while the scene still contained the old combined list; this initial setup was migrated through the Unity Editor. Subsequent Inspector choices are preserved, with no runtime folder lookup or automatic reassignment. Empty entries are ignored; an empty category list disables that category.
 
-- **Max Decorations Per Tile** defaults to 3. Each eligible tile gets a seeded target count from zero through that maximum, with a new random prefab choice and yaw for each attempt. Different prop types can share a tile.
-- **Decoration Attempts Per Tile** defaults to 12. Attempts stop when the target is reached or the budget is exhausted, so oversized or crowded props never cause an endless placement loop.
-- **Decoration Spacing** defaults to 0.05 cell units, reserving additional separation between decoration boxes. All prop dimensions and spacing scale with Cell Size.
+| Category | Eligible locations | Default distribution |
+| --- | --- | --- |
+| Grass | Exposed grass tiles, above the lowest sand layer | Every eligible tile is considered; target 1–6 props per tile. |
+| Sand | Exposed tiles at the lowest elevation | 20% tile chance; at most 1 prop per tile. |
+| Tree | Exposed grass tiles only | 25% tile chance; at most 1 tree per tile. |
+| Large | Exposed flat land, either sand or grass | At most 2 on the entire map; placed first. |
+| Coastal | Empty ocean columns within the configured distance from land | At most 6 on the entire map; adjacency is not required. |
 
-`IslandDecorations.Populate` runs after terrain and stair placement. It only decorates Surface cells with a clear column above them. Ramp cells and their two flat landing cells are reserved. Each candidate's footprint center is sampled inside its tile, and the lowest point of its bounds is seated on the tile's top, regardless of prefab pivot. Authored rotation and scale are preserved, with a random yaw added. Source materials are preserved.
+Grass, sand, and tree tile chances and per-tile limits are independent. The grass limit retains the serialized name `maxDecorationsPerTile` for compatibility; it now controls grass only. The `costalDecorationPrefabs` serialized spelling is likewise retained so existing assignments survive. Once a tile passes its category's chance, its target is between 1 and that category's limit. These are upper limits: collisions and available space can result in fewer objects.
+
+**Max Large Decorations** and **Max Coastal Decorations** are map-wide caps, not per-tile values. Each of these passes places at most one object in a chosen cell and then moves on. Zero disables the corresponding category. Sites are shuffled to spread selection across the island instead of favoring the first grid rows.
+
+**Coastal Decoration Distance** defaults to 3 tiles, measured as the maximum X/Z axis distance to the nearest land cell. Candidates include cells outside the finite terrain grid, so ocean props may be several tiles offshore. A coastal cell must have no terrain anywhere in its column; an air cell above land is not ocean. **Coastal Decoration Height** sets the bottom of ocean props relative to the island base, in cell units, with default 0. It can be negative for partially submerged objects. Set it to suit the water mesh and prefab art.
+
+**Decoration Attempts Per Tile** defaults to 12 per category pass. **Decoration Spacing** defaults to 0.05 cell units. Attempts stop at the target, map-wide cap, or attempt budget; oversized/crowded props never cause an endless loop. All prop dimensions, spacing, and coastal heights scale with Cell Size.
+
+Placement order is **Large → Coastal → Trees → Sand → Grass**. All five passes share one occupied-bounds list, so large objects reserve space before anything else and trees reserve space before abundant ground cover. Ramp cells and their two flat landing cells remain reserved on land. The terrain and WFC solver are unchanged.
+
+Each candidate's footprint center is sampled inside its cell. Land objects are seated on the tile's top and ocean objects at the coastal height, independently of prefab pivot. Authored rotation and scale are preserved with a random yaw added. Source materials are preserved. Prefabs need renderer bounds or supported collider geometry; colliders are optional when a renderer is available.
 
 Each prefab's geometry is measured once per generation, combining child renderer local bounds with Box, Sphere, Capsule, and Mesh collider shapes. Reading the standard collider shapes also works for inactive prefab assets, whose live `Collider.bounds` can be empty. Sphere and capsule envelopes account for their round physics geometry under non-uniform scaling. Other collider types can contribute their live bounds when available. Prefabs with no measurable bounds are skipped with a warning. Very thin geometry receives a small nonzero collision thickness.
 
@@ -48,9 +62,11 @@ Before instantiating, the pass tests the candidate's full rotated bounding box a
 
 The bounds tests are conservative: they can reject placements where the actual meshes would fit, such as flowers beneath a wide tree canopy. They do not require Physics overlap queries or terrain colliders. The intended scope is static decorations on the generated island, not moving objects or collisions against unrelated scene objects. Props must have bounds that enclose their visible geometry, including any custom shader deformation.
 
-Accepted instances live in `Generated Island/Decorations`, so Clear Island and regeneration clean them up with the terrain. The pass uses its own seeded random stream, leaving terrain and stair generation unchanged. It uses a simple list of boxes and a terrain scan appropriate to these small islands, with no pooling framework, spatial-index system, or per-frame work.
+Accepted instances live in `Generated Island/Decorations` and their names identify the category, so Clear Island and regeneration clean them up with the terrain. Each category uses its own deterministic random stream, leaving terrain and stair generation unchanged. Density changes preserve other categories' random choices, though accepted placements can still change through shared collision reservations. The implementation uses a list of boxes and terrain scans appropriate to small islands, with no pooling framework, spatial-index system, or per-frame work.
 
-Decoration validation compiled all runtime scripts, including the existing Input System camera script, and passed standalone checks across 40 generated islands. Targeted cases covered multiple objects per tile, cardinal/diagonal neighbors, overhead blocks, higher neighboring terrain, spacing, and contact with a supporting surface. A temporary Unity check with synthetic mesh, collider-only, non-uniformly scaled sphere, and capsule objects placed 40 decorations on the generated terrain; 14 tiles held multiple objects. Actual bounds, stair/landing exclusions, seeded repeatability, and an empty prefab list passed. Temporary test objects and the helper scene were removed; no decoration assets were assigned to the user's scene. Final art still needs to be added to the settings list.
+Original decoration validation covered multiple objects per tile, neighbor overlaps, headroom, higher terrain, spacing, and supported surface contact. Category validation on December 8, 2026 compiled the runtime scripts and passed 6,822 checks across 50 islands, including surface restrictions, coastal range/outside-grid eligibility, and shared collisions.
+
+A temporary Unity check ran 12 seeded synthetic category layouts, testing prefab-list selection, placement priority, map/per-tile caps, all actual renderer/collider bounds, repeatability, and independent disabling of grass. It produced 596 grass props, 19 sand props, 47 trees, 24 large objects, and 72 coastal objects; 53 coastal objects were more than one tile from land. The configured scene's actual assets were also checked: 36 grass props, 2 sand props, 3 trees, 2 large props, and 6 coastal props fit without detected overlap. Temporary test scenes and scripts were removed. No changes to the supplied prefab assets were required.
 
 ## Responsibilities
 

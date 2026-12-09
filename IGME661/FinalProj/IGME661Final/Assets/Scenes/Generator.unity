@@ -234,15 +234,63 @@ MonoBehaviour:
   prefabOffset: {x: 0, y: 0, z: 0}
   groundMaterial: {fileID: 0}
   surfaceMaterial: {fileID: 0}
-  decorationPrefabs:
-  - {fileID: 6177959477615137090, guid: f8b461be75229d145a835bd03bbd68a8, type: 3}
-  - {fileID: 3946571155648622126, guid: 8c31a2d68f773b843822abb50e38bad9, type: 3}
-  - {fileID: 3345269607693046876, guid: ec674ef9644ad2b499e402b7a139d34b, type: 3}
-  - {fileID: 3199820353371907060, guid: 86d4392d086e67341a891c827fa0c45e, type: 3}
+  grassDecorationPrefabs:
+  - {fileID: 5109264191433707782, guid: 30fee112c2c96c24698c5f8710212a4d, type: 3}
+  - {fileID: 2882917875308268219, guid: cc757513a7683de4f83baf96fb00c0d8, type: 3}
+  - {fileID: 3402032162322821588, guid: c2927a79c549d47499a19767fb281f61, type: 3}
+  - {fileID: 1623667179487640609, guid: 32406269b21617a43b9d5438ae57cffd, type: 3}
+  - {fileID: 6247534175657434789, guid: 18ac6cae5fe2b8342b030046b429107e, type: 3}
+  - {fileID: 7018833562450494722, guid: 4a7efb46eebfa9043a508f25d956e68d, type: 3}
+  - {fileID: 4944928121229486094, guid: 6940d59d92924d4439148689fe8b4e89, type: 3}
+  - {fileID: 1946908639532054947, guid: 21322f297279e8e4db0039f338b96f33, type: 3}
+  - {fileID: 1116064803673415435, guid: 9d5c3890adb164e4d89bb2a40c7541d4, type: 3}
+  - {fileID: 6640508108842847633, guid: 0739aadff7c9adf40866ab70c099f3bf, type: 3}
+  - {fileID: 8934962613062855604, guid: f24518f7c3ed95044aba7c1ab777207b, type: 3}
+  - {fileID: 5601944921020845221, guid: 4259cec228f3791468c618baa983bf3c, type: 3}
+  sandDecorationPrefabs:
+  - {fileID: 1737189855828301523, guid: 46ef4ee3acdbab847a78b7f3c03e1489, type: 3}
+  - {fileID: 6296192809659039087, guid: 98706a9f84ef29645a1ba4dd062b40e5, type: 3}
+  - {fileID: 1974276086337979779, guid: 0586b39dd875f3a47a2207f8e14c4dc5, type: 3}
+  - {fileID: 110559683641614057, guid: c703d754e90a5e846a4ee4c0095a9131, type: 3}
+  - {fileID: 6160364686498025340, guid: 8c96a6d41c15d0d49a620c2d29096c09, type: 3}
+  - {fileID: 7521656918918088231, guid: c51108bfd87697645a31aec165bedc1f, type: 3}
+  - {fileID: 6951886599898718009, guid: 46ca569b0e049664a848cb2833222258, type: 3}
+  - {fileID: 4535292002636688162, guid: b2cab23c89b2baa4c86c4b7e8703c5ec, type: 3}
+  treeDecorationPrefabs:
+  - {fileID: 6623327414363852542, guid: 7360ac2c0589d3b4f91089d132a81ebb, type: 3}
+  - {fileID: 1275597842904637768, guid: ff1d0e32d0c9fd142ae1d1edf6ac1707, type: 3}
+  - {fileID: 2630273703368498970, guid: d15473db17ef5834f8ebea622e159d5a, type: 3}
+  - {fileID: 4317715789819018933, guid: 5668b204c25a6e0458c4ddf820039589, type: 3}
+  - {fileID: 5223780345674983403, guid: edcaf9c18591316478c12b719fcf7b29, type: 3}
+  - {fileID: 4289919838699964788, guid: bd4dbaa245e4906468baf79132b97f6f, type: 3}
+  - {fileID: 6126739395137866726, guid: 3676f2d9566eb674da4067c1ecbe2484, type: 3}
+  - {fileID: 614863799956894707, guid: 35b50ec481f218e4daf88ff5f739eb30, type: 3}
+  - {fileID: 8951701958803809920, guid: 052202020df5e7a47b95f27e48fc8b43, type: 3}
+  - {fileID: 2660537551286718752, guid: 006c02e85c7ed554c8be40fce7ea2359, type: 3}
+  largeDecorationPrefabs:
+  - {fileID: 1692140286827013459, guid: 6afe54148dbffca478aa54da179282c7, type: 3}
+  - {fileID: 501088440477493783, guid: d905492b0eb92ed4ea9ba0655fa67455, type: 3}
+  - {fileID: 6709907945584038678, guid: f62f7ce4c9e26d64096bd30ee741b216, type: 3}
+  - {fileID: 651341296130129469, guid: a92798a8fa91fa749b8880dbbab1dd0e, type: 3}
   - {fileID: 6613051075982580532, guid: e0169843aa94d194c80bebdbd37867d6, type: 3}
   - {fileID: 7798621309965141932, guid: 73e1ccc5ffb927944baf5219ac867635, type: 3}
-  - {fileID: 1692140286827013459, guid: 6afe54148dbffca478aa54da179282c7, type: 3}
-  maxDecorationsPerTile: 3
+  costalDecorationPrefabs:
+  - {fileID: 7281086582073731660, guid: 286ad0005c3af7b479bed680a891ef80, type: 3}
+  - {fileID: 2465420681342412744, guid: 7c72d7b25950686478a1245650f4c2fb, type: 3}
+  - {fileID: 3232806644627359450, guid: 20c4958cbbc55d3468e0508954ef52bc, type: 3}
+  - {fileID: 1929859847569544493, guid: 3d02eb2b17ed3e14fa2df19825fb00f2, type: 3}
+  - {fileID: 1114404478368402319, guid: abbd1ba508685d641b911ca4f0296f95, type: 3}
+  - {fileID: 421465070655992750, guid: abf6317d9142abd44b30daeb7a10ad45, type: 3}
+  maxDecorationsPerTile: 9
+  grassDecorationChance: 1
+  sandDecorationsPerTile: 1
+  sandDecorationChance: 0.2
+  treesPerTile: 1
+  treeDecorationChance: 0.25
+  maxLargeDecorations: 1
+  maxCoastalDecorations: 6
+  coastalDecorationDistance: 3
+  coastalDecorationHeight: 0.5
   decorationAttemptsPerTile: 12
   decorationSpacing: 0.05
 --- !u!4 &967870480
