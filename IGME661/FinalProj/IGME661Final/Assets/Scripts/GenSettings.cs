@@ -38,6 +38,8 @@ public sealed class GenSettings : MonoBehaviour
     [SerializeField] private Material surfaceMaterial;
 
     [Header("Decorations")]
+    [Tooltip("Controls decoration choices and placement independently of the island shape seed.")]
+    [SerializeField] private int decorationSeed = 12345;
     [Tooltip("Dense ground cover, placed only on exposed grass tiles.")]
     [SerializeField] private List<GameObject> grassDecorationPrefabs = new List<GameObject>();
     [Tooltip("Sparse props for exposed sand tiles.")]
@@ -89,6 +91,7 @@ public sealed class GenSettings : MonoBehaviour
     public int PeakHeight => peakHeight;
     public float CellSize => cellSize;
     public int Seed => seed;
+    public int DecorationSeed => decorationSeed;
     public int MaxAttempts => maxAttempts;
     public double AirWeight => airWeight;
     public GameObject GroundPrefab => groundPrefab;
@@ -123,7 +126,7 @@ public sealed class GenSettings : MonoBehaviour
 
     /// <summary>Applies editable simulation values together, keeping previous values on invalid input.</summary>
     public void Configure(Vector3Int newSize, int layers, int newSeed, float newAirWeight,
-        int grassCount, int sandCount, int treeCount)
+        int grassCount, int sandCount, int treeCount, int newDecorationSeed)
     {
         IslandShape.Validate(newSize, layers);
         if (!(newAirWeight > 0) || float.IsInfinity(newAirWeight))
@@ -133,6 +136,7 @@ public sealed class GenSettings : MonoBehaviour
         size = newSize;
         peakHeight = layers;
         seed = newSeed;
+        decorationSeed = newDecorationSeed;
         airWeight = newAirWeight;
         maxDecorationsPerTile = grassCount;
         sandDecorationsPerTile = sandCount;

@@ -38,7 +38,7 @@ public class SimManager : MonoBehaviour
 
     /// <summary>Applies UI values without changing the current island until generation succeeds.</summary>
     public bool TryApplySettings(int width, int depth, int layers, int seed, float airWeight,
-        int grass, int sand, int trees)
+        int grass, int sand, int trees, int decorationSeed)
     {
         if (IsBusy || Settings == null) return false;
         try
@@ -46,7 +46,7 @@ public class SimManager : MonoBehaviour
             if (layers < 1 || layers == int.MaxValue)
                 throw new ArgumentException("Use at least one terrain layer.");
             // One extra Y cell supplies the empty ceiling required by the model.
-            Settings.Configure(new Vector3Int(width, layers + 1, depth), layers, seed, airWeight, grass, sand, trees);
+            Settings.Configure(new Vector3Int(width, layers + 1, depth), layers, seed, airWeight, grass, sand, trees, decorationSeed);
             return true;
         }
         catch (ArgumentException exception)
@@ -77,7 +77,7 @@ public class SimManager : MonoBehaviour
         SetStatus("Island cleared. Ready to create another.");
     }
 
-    /// <summary>Suggests an editable seed; generation still waits for a button press.</summary>
+    /// <summary>Suggests an editable island seed; the separate decoration seed is left alone.</summary>
     public int NewSeed() => UnityEngine.Random.Range(0, int.MaxValue);
 
     /// <summary>Frames the entire island, including its decorations.</summary>
@@ -107,7 +107,7 @@ public class SimManager : MonoBehaviour
         if (success)
         {
             viewer.FrameIsland(generator.WorldBounds);
-            SetStatus($"Island ready / seed {generator.SolvedSeed}\n{Settings.Size.x} x {Settings.Size.z} cells / {Settings.PeakHeight} layers");
+            SetStatus($"Island ready\nIsland seed {generator.SolvedSeed}\nDecor seed {Settings.DecorationSeed}\n{Settings.Size.x} x {Settings.Size.z} cells / {Settings.PeakHeight} layers");
         }
         else ReportError(error);
     }

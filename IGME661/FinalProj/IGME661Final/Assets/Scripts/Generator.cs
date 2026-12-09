@@ -18,7 +18,7 @@ public sealed class Generator : MonoBehaviour
     // the last successfully generated terrain grid, or null after clearing.
     public WFCGrid Grid { get; private set; }
 
-    // The successful retry's seed, also used to reproduce its decoration layout.
+    // The successful retry's terrain seed. Decoration randomness has its own setting.
     public int SolvedSeed { get; private set; }
 
 
@@ -109,7 +109,7 @@ public sealed class Generator : MonoBehaviour
             }
 
             // Decorations share the terrain's coordinates and leave planned stair access clear.
-            int decorations = IslandDecorations.Populate(grid, generatedRoot, settings, ramps, SolvedSeed);
+            int decorations = IslandDecorations.Populate(grid, generatedRoot, settings, ramps, settings.DecorationSeed);
             // Frame generated terrain and decorations, excluding unrelated water and lights.
             Bounds bounds = new Bounds(generatedRoot.position, Vector3.zero);
             bool foundBounds = false;

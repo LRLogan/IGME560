@@ -12,7 +12,7 @@ public sealed class IslandUI : MonoBehaviour
     [SerializeField] private SimManager simulation;
     [SerializeField] private RectTransform dock;
     [SerializeField] private CanvasGroup settingsGroup;
-    [SerializeField] private TMP_InputField width, depth, layers, seed, airWeight, grass, sand, trees;
+    [SerializeField] private TMP_InputField width, depth, layers, seed, decorationSeed, airWeight, grass, sand, trees;
     [SerializeField] private UnityEngine.UI.Button generate, regenerate, clear, resetView, newSeed;
     [SerializeField] private TMP_Text status;
     [SerializeField] private Color statusColor = new Color(.19f, .32f, .29f);
@@ -44,6 +44,7 @@ public sealed class IslandUI : MonoBehaviour
         depth.text = settings.Size.z.ToString(CultureInfo.InvariantCulture);
         layers.text = settings.PeakHeight.ToString(CultureInfo.InvariantCulture);
         seed.text = settings.Seed.ToString(CultureInfo.InvariantCulture);
+        decorationSeed.text = settings.DecorationSeed.ToString(CultureInfo.InvariantCulture);
         airWeight.text = settings.AirWeight.ToString("0.###", CultureInfo.InvariantCulture);
         grass.text = settings.MaxDecorationsPerTile.ToString(CultureInfo.InvariantCulture);
         sand.text = settings.SandDecorationsPerTile.ToString(CultureInfo.InvariantCulture);
@@ -73,11 +74,12 @@ public sealed class IslandUI : MonoBehaviour
             || !int.TryParse(depth.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int d)
             || !int.TryParse(layers.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int h)
             || !int.TryParse(seed.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int s)
+            || !int.TryParse(decorationSeed.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ds)
             || !int.TryParse(grass.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int g)
             || !int.TryParse(sand.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int a)
             || !int.TryParse(trees.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int t))
         {
-            simulation.ReportError("Use whole numbers for size, layers, seed, and decoration counts.");
+            simulation.ReportError("Use whole numbers for size, layers, seeds, and decoration counts.");
             return false;
         }
         if (!float.TryParse(airWeight.text, NumberStyles.Float, CultureInfo.InvariantCulture, out float weight))
@@ -85,7 +87,7 @@ public sealed class IslandUI : MonoBehaviour
             simulation.ReportError("Enter a number for air weight, such as 1.4.");
             return false;
         }
-        return simulation.TryApplySettings(w, d, h, s, weight, g, a, t);
+        return simulation.TryApplySettings(w, d, h, s, weight, g, a, t, ds);
     }
 
     /// <summary>Applies the draft values and requests initial generation.</summary>
@@ -100,7 +102,7 @@ public sealed class IslandUI : MonoBehaviour
     /// <summary>Restores a framed view without changing terrain or the draft values.</summary>
     private void ResetView() { onAction.Invoke(); simulation.ResetView(); }
 
-    /// <summary>Changes the draft seed so the next explicit generation explores a different layout.</summary>
+    /// <summary>Changes only the draft island seed, leaving the decoration seed independently editable.</summary>
     private void NewSeed() { onAction.Invoke(); seed.text = simulation.NewSeed().ToString(CultureInfo.InvariantCulture); }
 
     /// <summary>Derives button availability and feedback from the authoritative simulation state.</summary>
