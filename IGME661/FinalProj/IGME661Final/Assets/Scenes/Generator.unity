@@ -7552,9 +7552,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: aed977452910a1c479dcfd62778b4746, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::IslandCreationAnimation
-  dropHeight: 6
+  dropHeight: 7
   fallSpeed: 12
-  cascadeDuration: 1
+  cascadeDuration: 0.5
   fallCurve:
     serializedVersion: 2
     m_Curve:
