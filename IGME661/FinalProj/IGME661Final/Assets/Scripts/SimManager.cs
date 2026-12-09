@@ -6,10 +6,12 @@ using UnityEngine;
 /// Owns simulation commands, validation, startup, and user-facing status.
 /// Generator builds the island; IslandUI presents commands; CameraController owns the view.
 /// </summary>
+[RequireComponent(typeof(IslandCreationAnimation))]
 public class SimManager : MonoBehaviour
 {
     [SerializeField] private Generator generator;
     [SerializeField] private CameraController viewer;
+    private IslandCreationAnimation creationAnimation;
 
     public GenSettings Settings { get; private set; }
     public bool HasIsland => generator != null && generator.Grid != null;
@@ -28,6 +30,7 @@ public class SimManager : MonoBehaviour
             return;
         }
         Settings = generator.GetComponent<GenSettings>();
+        creationAnimation = GetComponent<IslandCreationAnimation>();
     }
 
     /// <summary>Honors the original startup option with one owner of initial generation.</summary>
@@ -102,14 +105,34 @@ public class SimManager : MonoBehaviour
         SetStatus("Growing your island...");
         yield return null;
         // A failed solve preserves the previous island instead of leaving an empty view.
-        bool success = generator.TryGenerate(out string error);
-        IsBusy = false;
+        bool success = generator.TryGenerate(out string error, startHidden: true);
         if (success)
         {
             viewer.FrameIsland(generator.WorldBounds);
-            SetStatus($"Island ready\nIsland seed {generator.SolvedSeed}\nDecor seed {Settings.DecorationSeed}\n{Settings.Size.x} x {Settings.Size.z} cells / {Settings.PeakHeight} layers");
+            SetStatus("Assembling your island...");
+            creationAnimation.Play(generator.Grid, generator.GeneratedRoot);
+            // A stopped Unity coroutine need not release another coroutine yielding
+            // its handle. The explicit state also completes when the reveal is disabled.
+            while (creationAnimation.IsPlaying) yield return null;
+            IsBusy = false;
+            SetStatus(ReadyStatus());
         }
-        else ReportError(error);
+        else { IsBusy = false; ReportError(error); }
+    }
+
+    /// <summary>Describes the completed island after either normal animation or an interrupted reveal.</summary>
+    private string ReadyStatus() => $"Island ready\nIsland seed {generator.SolvedSeed}\nDecor seed {Settings.DecorationSeed}\n{Settings.Size.x} x {Settings.Size.z} cells / {Settings.PeakHeight} layers";
+
+    /// <summary>Releases the busy state and settles any animation if the simulation is disabled.</summary>
+    private void OnDisable()
+    {
+        StopAllCoroutines();
+        if (creationAnimation != null) creationAnimation.Finish();
+        if (IsBusy)
+        {
+            IsBusy = false;
+            SetStatus(HasIsland ? ReadyStatus() : "Generation stopped.");
+        }
     }
 
     /// <summary>Publishes infrequent state changes without per-frame UI polling.</summary>

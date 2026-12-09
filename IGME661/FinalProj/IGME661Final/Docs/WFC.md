@@ -85,6 +85,32 @@ The previous controller changed only orthographic size while the saved camera us
 
 Validation on December 8, 2026: the final runtime and temporary Editor helpers compiled against the installed Unity 6000.3 assemblies. A live Editor pass completed 677 checks covering startup, button availability, invalid text/settings, applying a new footprint and counts above 12, regeneration, clearing, seed repeatability, re-enabling the UI, pointer blocking, framed bounds, and near/far clipping under repeated zoom/pan/orbit poses in both projections. The final pass and exit from Play Mode recorded no new Console errors. Two visual theme/layout reviews at 2560x1440 strengthened the primary color and title, enlarged field labels, and tightened spacing; a final in-context capture checked the closer camera framing. Captures and reports are under ignored `Temp/ViewerChecks`. Temporary authoring and validation scripts were removed from Assets after saving the scene. Existing scene generation values and prefab references were compared against the restore copy and matched.
 
+## Island creation animation
+
+`IslandCreationAnimation` is a single presentation component on the SimManager object. Its entry point is `Play(WFCGrid grid, Transform islandRoot)`. SimManager waits on its explicit completion state after successful generation, including when the reveal is interrupted:
+
+```csharp
+creationAnimation.Play(generator.Grid, generator.GeneratedRoot);
+while (creationAnimation.IsPlaying) yield return null;
+```
+
+The generator first builds and measures the complete island synchronously, then returns it hidden through `TryGenerate(out error, startHidden: true)`. Play caches every landing position, hides and raises each instance before exposing the root, and reveals terrain in grid order (lower layers first). Decorations begin only after every terrain tile has landed. The UI remains busy through both phases. Animation does not consume random numbers or change the grid, rotations, scales, or decoration rules. The original direct Generator context-menu call retains its immediate display behavior.
+
+The component uses Generator's existing hierarchy: direct terrain children appear in non-air grid-cell order, followed by optional decoration containers whose direct children are the decoration instances. It needs no per-tile component, Animator Controller, or tween package.
+
+| Inspector field | Meaning |
+| --- | --- |
+| Drop Height | World-space Y offset above the cached final position; default 6. |
+| Fall Speed | Average world units per second before applying the curve; default 12. |
+| Cascade Duration | Window over which starts are staggered within each phase; default 0.6 seconds, independent of object count. |
+| Fall Curve | Normalized time to landing progress: 0 is the elevated start, 1 is the destination. Overshoot is supported. |
+
+Each populated phase lasts approximately Drop Height / Fall Speed + Cascade Duration. Empty phases are skipped. Every object is snapped to its exact cached position at completion, even if the curve does not end at one. `Finish()` stops and settles a reveal; disabling the component or simulation does the same, preserving originally inactive prefab instances. Turning the component off displays new islands immediately.
+
+References: Unity 6000.3 [coroutines](https://docs.unity.com/en-us/engine/6000.3/manual/scripting/coroutines-section/coroutines), [AnimationCurve.Evaluate](https://docs.unity.com/en-us/engine/6000.3/script-reference/unityengine/animationcurve/evaluate), and [Vector3.LerpUnclamped](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/Vector3.LerpUnclamped.html).
+
+Validated December 9, 2026 in the running Unity Editor with temporary fixtures and the scene's actual prefabs: hidden preparation, terrain-before-decoration ordering, curve evaluation and exact endpoints, preserved X/Z/rotation/scale/visibility, repeatable regeneration, disabling the reveal, disabling SimManager, and subsequent reuse all passed. The interruption check reproduced Unity leaving a coroutine waiting on a stopped coroutine handle; SimManager now watches IsPlaying instead. Terrain, decoration, and completion captures are under ignored `Temp/AnimationChecks`. The final run and exit recorded no new Console errors. The scene's existing generation settings were preserved, and temporary Editor validation scripts were removed.
+
 ## Responsibilities
 
 | File | Owns |
@@ -101,6 +127,7 @@ Validation on December 8, 2026: the final runtime and temporary Editor helpers c
 | `Assets/Scripts/SimManager.cs` | Simulation startup, settings changes, generation/clear commands, busy/error status, and viewer framing. |
 | `Assets/Scripts/IslandUI.cs` | uGUI field parsing, button binding, state presentation, and responsive dock inset. |
 | `Assets/Scripts/CameraController.cs` | Input-driven orbit, ground-plane pan, projection-aware zoom, framing, clipping protection, and UI gesture exclusion. |
+| `Assets/Scripts/IslandCreationAnimation.cs` | Hidden preparation, terrain-then-decoration drop reveal, timing/curve, and settling on interruption. |
 
 The grid, rules, solver, island model, and refinement pass are ordinary C# classes. They use Unity's integer vector value types for coordinates but do not call scene or native engine APIs. There is no singleton, event framework, per-frame generation, or dependency injection layer.
 

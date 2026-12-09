@@ -14,6 +14,7 @@ public sealed class Generator : MonoBehaviour
     // SimManager owns startup timing so the scene cannot generate twice.
     public bool GenerateOnStart => generateOnStart;
     public Bounds WorldBounds { get; private set; }
+    public Transform GeneratedRoot => generatedRoot;
 
     // the last successfully generated terrain grid, or null after clearing.
     public WFCGrid Grid { get; private set; }
@@ -32,7 +33,7 @@ public sealed class Generator : MonoBehaviour
     }
 
     /// <summary>Reports failures to the UI without replacing a successful previous island.</summary>
-    public bool TryGenerate(out string error)
+    public bool TryGenerate(out string error, bool startHidden = false)
     {
         error = null;
         if (!Application.isPlaying)
@@ -119,6 +120,9 @@ public sealed class Generator : MonoBehaviour
                 else { bounds = renderer.bounds; foundBounds = true; }
             }
             WorldBounds = bounds;
+            // Generation is synchronous, so hiding here happens before any frame
+            // can render. The reveal uses the cached bounds at their final positions.
+            generatedRoot.gameObject.SetActive(!startHidden);
             Debug.Log($"Generated island with seed {SolvedSeed} on a {grid.Size} grid, with {decorations} decorations.", this);
             return true;
         }
