@@ -11,6 +11,10 @@ public sealed class Generator : MonoBehaviour
     [SerializeField] private bool generateOnStart = true;
     private Transform generatedRoot;
 
+    // SimManager owns startup timing so the scene cannot generate twice.
+    public bool GenerateOnStart => generateOnStart;
+    public Bounds WorldBounds { get; private set; }
+
     // the last successfully generated terrain grid, or null after clearing.
     public WFCGrid Grid { get; private set; }
 
@@ -18,22 +22,23 @@ public sealed class Generator : MonoBehaviour
     public int SolvedSeed { get; private set; }
 
 
-    private void Start()
-    {
-        if (generateOnStart)
-            Generate();
-    }
-
     /// <summary>
     /// Entry point for generating an island
     /// </summary>
     [ContextMenu("Generate Island")]
     public void Generate()
     {
+        if (!TryGenerate(out string error)) Debug.LogWarning(error, this);
+    }
+
+    /// <summary>Reports failures to the UI without replacing a successful previous island.</summary>
+    public bool TryGenerate(out string error)
+    {
+        error = null;
         if (!Application.isPlaying)
         {
-            Debug.LogWarning("Enter Play Mode to generate an island.", this);
-            return;
+            error = "Enter Play Mode to generate an island.";
+            return false;
         }
 
         GenSettings settings = GetComponent<GenSettings>();
@@ -43,8 +48,8 @@ public sealed class Generator : MonoBehaviour
             if (!IslandShape.TryGenerate(settings.Size, settings.PeakHeight, settings.AirWeight,
                 settings.Seed, settings.MaxAttempts, out WFCGrid grid, out int solvedSeed))
             {
-                Debug.LogWarning($"Island generation failed after {settings.MaxAttempts} attempts, starting at seed {settings.Seed}. Previous output was kept.", this);
-                return;
+                error = $"No valid island found after {settings.MaxAttempts} attempts. Try another seed or a larger footprint. Previous output was kept.";
+                return false;
             }
 
             // Finish all grid solving before replacing the previous scene output.
@@ -105,11 +110,22 @@ public sealed class Generator : MonoBehaviour
 
             // Decorations share the terrain's coordinates and leave planned stair access clear.
             int decorations = IslandDecorations.Populate(grid, generatedRoot, settings, ramps, SolvedSeed);
+            // Frame generated terrain and decorations, excluding unrelated water and lights.
+            Bounds bounds = new Bounds(generatedRoot.position, Vector3.zero);
+            bool foundBounds = false;
+            foreach (Renderer renderer in generatedRoot.GetComponentsInChildren<Renderer>())
+            {
+                if (foundBounds) bounds.Encapsulate(renderer.bounds);
+                else { bounds = renderer.bounds; foundBounds = true; }
+            }
+            WorldBounds = bounds;
             Debug.Log($"Generated island with seed {SolvedSeed} on a {grid.Size} grid, with {decorations} decorations.", this);
+            return true;
         }
         catch (ArgumentException exception)
         {
-            Debug.LogError($"Invalid island settings: {exception.Message}", this);
+            error = $"Invalid island settings: {exception.Message}";
+            return false;
         }
     }
 
@@ -127,5 +143,6 @@ public sealed class Generator : MonoBehaviour
             generatedRoot = null;
         }
         Grid = null;
+        WorldBounds = default;
     }
 }

@@ -121,6 +121,24 @@ public sealed class GenSettings : MonoBehaviour
     public float DecorationSpacing => decorationSpacing;
     #endregion
 
+    /// <summary>Applies editable simulation values together, keeping previous values on invalid input.</summary>
+    public void Configure(Vector3Int newSize, int layers, int newSeed, float newAirWeight,
+        int grassCount, int sandCount, int treeCount)
+    {
+        IslandShape.Validate(newSize, layers);
+        if (!(newAirWeight > 0) || float.IsInfinity(newAirWeight))
+            throw new System.ArgumentException("Air weight must be a finite number greater than zero.");
+        if (grassCount < 0 || sandCount < 0 || treeCount < 0)
+            throw new System.ArgumentException("Decoration counts must be zero or greater.");
+        size = newSize;
+        peakHeight = layers;
+        seed = newSeed;
+        airWeight = newAirWeight;
+        maxDecorationsPerTile = grassCount;
+        sandDecorationsPerTile = sandCount;
+        treesPerTile = treeCount;
+    }
+
     /// <summary>Rejects invalid grid, prefab, and distribution settings before generation changes the scene.</summary>
     public void Validate()
     {

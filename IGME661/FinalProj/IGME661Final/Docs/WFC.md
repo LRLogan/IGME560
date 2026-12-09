@@ -68,6 +68,23 @@ Original decoration validation covered multiple objects per tile, neighbor overl
 
 A temporary Unity check ran 12 seeded synthetic category layouts, testing prefab-list selection, placement priority, map/per-tile caps, all actual renderer/collider bounds, repeatability, and independent disabling of grass. It produced 596 grass props, 19 sand props, 47 trees, 24 large objects, and 72 coastal objects; 53 coastal objects were more than one tile from land. The configured scene's actual assets were also checked: 36 grass props, 2 sand props, 3 trees, 2 large props, and 6 coastal props fit without detected overlap. Temporary test scenes and scripts were removed. No changes to the supplied prefab assets were required.
 
+## Simulation UI and viewer
+
+Open `Assets/Scenes/Generator.unity` and enter Play Mode. The saved uGUI dock uses TextMesh Pro, the scene's existing Input System EventSystem, and a Canvas Scaler matched to screen height. The sand/sea-green theme and rounded controls are editable in the Canvas hierarchy. TMP Essential Resources were imported from the already installed uGUI package; no package dependency was added.
+
+- **Generate** creates an island when the view is empty. **Regenerate** rebuilds using the draft values; the previous generated root is removed on success. A failed solve preserves the previous island and shows an explanation.
+- **Clear island** removes the output. **Reset view** centers and fits the island and all its decorations again.
+- Width/depth include the water border. Height layers count occupied terrain levels; the grid receives one additional empty Y cell. Air weight must be finite and positive. Grass, sand, and tree counts are per selected tile, using their existing category chances and collision rules.
+- Editing fields does not regenerate immediately. The complete set is parsed and validated before it is applied. **New seed** changes the draft seed; the same seed and values reproduce the same layout. The status card shows the successful retry's actual seed.
+
+`SimManager` owns startup, command availability, busy/error status, applying settings, and framing after generation. It honors Generator's existing Generate On Start setting; Generator no longer independently starts a second generation. `IslandUI` only binds controls, parses text, and presents the manager's state. References are explicitly assigned in the scene, without runtime object searches. An optional On Action UnityEvent on IslandUI can play a button sound.
+
+The viewer retains the existing `3DCam` InputAction callbacks: left-drag pans on the horizontal plane, right-drag orbits the island at the authored pitch, and the wheel zooms. Perspective zoom changes camera distance; orthographic zoom changes size. Both are bounded. Framing adapts to the generated bounds and dock viewport, with all island geometry kept beyond the near plane. The original far-plane range is preserved for distant water. Gestures beginning over the UI do not become camera drags when the pointer leaves the dock, and scrolling over the dock does not zoom the scene.
+
+The previous controller changed only orthographic size while the saved camera used perspective projection; that setting has no perspective zoom effect. It also panned along tilted camera-up and rotated around the camera itself. The new controller uses a viewing pivot and ground-plane panning. Relevant Unity 6000.3 documentation: [camera view and clipping planes](https://docs.unity.com/en-us/engine/6000.3/manual/cameras/camera-view/understanding-frustum). Layout and input guidance was read from the installed uGUI `Documentation~` pages: Canvas, Canvas Scaler, Designing UI for Multiple Resolutions, Basic Layout, Rect Transform, Auto Layout, Horizontal/Vertical Layout Groups, Layout Element, Event System, Input Modules, Graphic Raycaster, and the TextMesh Pro overview.
+
+Validation on December 8, 2026: the final runtime and temporary Editor helpers compiled against the installed Unity 6000.3 assemblies. A live Editor pass completed 677 checks covering startup, button availability, invalid text/settings, applying a new footprint and counts above 12, regeneration, clearing, seed repeatability, re-enabling the UI, pointer blocking, framed bounds, and near/far clipping under repeated zoom/pan/orbit poses in both projections. The final pass and exit from Play Mode recorded no new Console errors. Two visual theme/layout reviews at 2560x1440 strengthened the primary color and title, enlarged field labels, and tightened spacing; a final in-context capture checked the closer camera framing. Captures and reports are under ignored `Temp/ViewerChecks`. Temporary authoring and validation scripts were removed from Assets after saving the scene. Existing scene generation values and prefab references were compared against the restore copy and matched.
+
 ## Responsibilities
 
 | File | Owns |
@@ -81,6 +98,9 @@ A temporary Unity check ran 12 seeded synthetic category layouts, testing prefab
 | `Assets/Scripts/IslandDecorations.cs` | Decoration bounds, exposed-tile eligibility, seeded population, and overlap rejection. |
 | `Assets/Scripts/GenSettings.cs` | Inspector configuration, replaceable terrain/decor prefab slots, and placement settings. |
 | `Assets/Scripts/Generator.cs` | Play Mode entry point and rendering; owns and clears only its generated child objects. |
+| `Assets/Scripts/SimManager.cs` | Simulation startup, settings changes, generation/clear commands, busy/error status, and viewer framing. |
+| `Assets/Scripts/IslandUI.cs` | uGUI field parsing, button binding, state presentation, and responsive dock inset. |
+| `Assets/Scripts/CameraController.cs` | Input-driven orbit, ground-plane pan, projection-aware zoom, framing, clipping protection, and UI gesture exclusion. |
 
 The grid, rules, solver, island model, and refinement pass are ordinary C# classes. They use Unity's integer vector value types for coordinates but do not call scene or native engine APIs. There is no singleton, event framework, per-frame generation, or dependency injection layer.
 
