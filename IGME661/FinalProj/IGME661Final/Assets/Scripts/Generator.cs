@@ -11,19 +11,22 @@ public sealed class Generator : MonoBehaviour
     [SerializeField] private bool generateOnStart = true;
     private Transform generatedRoot;
 
-    /// <summary>The last successfully generated terrain grid, or null after clearing.</summary>
+    // the last successfully generated terrain grid, or null after clearing.
     public WFCGrid Grid { get; private set; }
-    /// <summary>The successful retry's seed, also used to reproduce its decoration layout.</summary>
+
+    // The successful retry's seed, also used to reproduce its decoration layout.
     public int SolvedSeed { get; private set; }
 
-    /// <summary>Optionally generates the initial island when this component starts in Play Mode.</summary>
+
     private void Start()
     {
         if (generateOnStart)
             Generate();
     }
 
-    /// <summary>Builds and displays a complete island; invalid settings or failed solves keep the previous output.</summary>
+    /// <summary>
+    /// Entry point for generating an island
+    /// </summary>
     [ContextMenu("Generate Island")]
     public void Generate()
     {
@@ -32,7 +35,8 @@ public sealed class Generator : MonoBehaviour
             Debug.LogWarning("Enter Play Mode to generate an island.", this);
             return;
         }
-        var settings = GetComponent<GenSettings>();
+
+        GenSettings settings = GetComponent<GenSettings>();
         try
         {
             settings.Validate();
@@ -49,6 +53,7 @@ public sealed class Generator : MonoBehaviour
             SolvedSeed = solvedSeed;
             generatedRoot = new GameObject("Generated Island").transform;
             generatedRoot.SetParent(transform, false);
+
             // Tile coordinates already center X/Z; anchor the island's base at world zero.
             generatedRoot.position = Vector3.zero;
 
@@ -64,11 +69,14 @@ public sealed class Generator : MonoBehaviour
 
                 bool surface = tile == IslandShape.Surface;
                 bool ramp = ramps.TryGetValue(p, out GridDirection uphill);
-                // Beach surfaces occupy Y=0; all higher surfaces use grass.
-                // Buried solid cells use the ground prefab regardless of elevation.
+
+                // Beach surfaces occupy Y=0; all higher surfaces use grass
+                // Buried solid cells use the ground prefab regardless of elevation
                 GameObject prefab = ramp ? settings.RampPrefab : !surface ? settings.GroundPrefab
                     : p.y == 0 ? settings.SandPrefab : settings.SurfacePrefab;
+
                 GameObject instance = Instantiate(prefab, generatedRoot);
+
                 instance.name = $"{(ramp ? "Ramp" : surface ? "Surface" : "Ground")} ({p.x}, {p.y}, {p.z})";
 
                 // GridTiles are one-unit blocks with bottom-centered pivots after
@@ -79,6 +87,7 @@ public sealed class Generator : MonoBehaviour
                     // Face the planned uphill direction, then correct the prefab's authored forward axis.
                     facing = Quaternion.LookRotation((Vector3)GridDirections.Offset(uphill))
                         * Quaternion.Euler(0, settings.RampYawOffset, 0);
+
                 instance.transform.localPosition = new Vector3(
                     p.x - (grid.Size.x - 1) * 0.5f, p.y,
                     p.z - (grid.Size.z - 1) * 0.5f) * settings.CellSize
@@ -93,6 +102,7 @@ public sealed class Generator : MonoBehaviour
                         renderer.sharedMaterial = material;
                 }
             }
+
             // Decorations share the terrain's coordinates and leave planned stair access clear.
             int decorations = IslandDecorations.Populate(grid, generatedRoot, settings, ramps, SolvedSeed);
             Debug.Log($"Generated island with seed {SolvedSeed} on a {grid.Size} grid, with {decorations} decorations.", this);
@@ -103,7 +113,9 @@ public sealed class Generator : MonoBehaviour
         }
     }
 
-    /// <summary>Removes this generator's output and releases its solved grid reference.</summary>
+    /// <summary>
+    /// Removes this generator's output and releases its solved grid reference.
+    /// </summary>
     [ContextMenu("Clear Island")]
     public void Clear()
     {

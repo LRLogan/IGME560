@@ -6,6 +6,7 @@ using System.Collections.Generic;
 /// </summary>
 public sealed class GenSettings : MonoBehaviour
 {
+    #region Settings
     // PeakHeight counts solid cells, so its highest surface has grid Y=PeakHeight-1.
     // Size includes the ocean border and the empty air layer above the terrain.
     [SerializeField] private Vector3Int size = new Vector3Int(9, 4, 9);
@@ -81,9 +82,9 @@ public sealed class GenSettings : MonoBehaviour
     [SerializeField, Min(1)] private int decorationAttemptsPerTile = 12;
     [Tooltip("Extra space between decoration bounds, in cell-size units.")]
     [SerializeField, Min(0)] private float decorationSpacing = 0.05f;
+    #endregion
 
-    // Public accessors expose Inspector choices to generation code. Spatial offsets
-    // and decoration distances use cell units; placement scales them by CellSize.
+    #region Properties
     public Vector3Int Size => size;
     public int PeakHeight => peakHeight;
     public float CellSize => cellSize;
@@ -118,6 +119,7 @@ public sealed class GenSettings : MonoBehaviour
     public float CoastalDecorationHeight => coastalDecorationHeight;
     public int DecorationAttemptsPerTile => decorationAttemptsPerTile;
     public float DecorationSpacing => decorationSpacing;
+    #endregion
 
     /// <summary>Rejects invalid grid, prefab, and distribution settings before generation changes the scene.</summary>
     public void Validate()
