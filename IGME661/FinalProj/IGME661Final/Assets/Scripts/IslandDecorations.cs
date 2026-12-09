@@ -174,7 +174,9 @@ public static class IslandDecorations
                 for (long attempt = 0; attempt < attemptBudget && count < target; attempt++)
                 {
                     PrefabInfo choice = prefabs[random.Next(prefabs.Count)];
-                    Quaternion rotation = Quaternion.Euler(0, (float)random.NextDouble() * 360f, 0)
+                    // Large landmarks keep their authored facing; other props get random yaw.
+                    Quaternion rotation = kind == DecorationKind.Large ? choice.Prefab.transform.localRotation
+                        : Quaternion.Euler(0, (float)random.NextDouble() * 360f, 0)
                         * choice.Prefab.transform.localRotation;
 
                     Vector3 scale = choice.Prefab.transform.localScale * cellSize;
@@ -187,11 +189,12 @@ public static class IslandDecorations
                     Vector3 surface = new Vector3(p.x - (grid.Size.x - 1) * 0.5f,
                         height, p.z - (grid.Size.z - 1) * 0.5f) * cellSize;
 
-                    Vector3 offset = new Vector3((float)random.NextDouble() - 0.5f, 0,
+                    Vector3 offset = kind == DecorationKind.Large ? Vector3.zero
+                        : new Vector3((float)random.NextDouble() - 0.5f, 0,
                         (float)random.NextDouble() - 0.5f) * cellSize;
 
-                    // Sample a point within the tile, center the rotated bounds on
-                    // it in X/Z, and rest the bounds' bottom on the surface height.
+                    // Center large props on the tile; scatter other props within it.
+                    // Align the bounds' X/Z center and rest their bottom on the surface.
                     // This works even when the prefab pivot is not at its base.
                     Vector3 position = surface + offset - new Vector3(shape.center.x, shape.min.y, shape.center.z);
                     Bounds candidate = new Bounds(shape.center + position, shape.size);

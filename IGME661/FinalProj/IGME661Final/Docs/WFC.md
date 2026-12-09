@@ -41,7 +41,7 @@ Ramp selection reserves its upper and lower landings as flat cells, so another r
 | Grass | Exposed grass tiles, above the lowest sand layer | Every eligible tile is considered; target 6 props per tile. |
 | Sand | Exposed tiles at the lowest elevation | 20% tile chance; at most 1 prop per tile. |
 | Tree | Exposed grass tiles only | 25% tile chance; at most 1 tree per tile. |
-| Large | Exposed grass tiles only | At most 2 on the entire map; placed first. |
+| Large | Exposed grass tiles only | At most 2 on the entire map; placed first, centered on the tile with authored rotation. |
 | Coastal | Empty ocean columns within the configured distance from land | At most 6 on the entire map; adjacency is not required. |
 
 Grass, sand, and tree tile chances and per-tile counts are independent. The grass count retains the serialized name `maxDecorationsPerTile` for compatibility; it controls grass only. The `costalDecorationPrefabs` serialized spelling is likewise retained so existing assignments survive. Once a tile passes its category's chance, placement tries to reach the full configured count. Counts have no fixed upper cap; zero disables that category. Collisions and available space can result in fewer objects.
@@ -54,7 +54,7 @@ Grass, sand, and tree tile chances and per-tile counts are independent. The gras
 
 Placement order is **Large → Coastal → Trees → Sand → Grass**. All five passes share one occupied-bounds list, so large objects reserve space before anything else and trees reserve space before abundant ground cover. Ramp cells and their two flat landing cells remain reserved on land. The terrain and WFC solver are unchanged.
 
-Each candidate's footprint center is sampled inside its cell. Land objects are seated on the tile's top and ocean objects at the coastal height, independently of prefab pivot. Authored rotation and scale are preserved with a random yaw added. Source materials are preserved. Prefabs need renderer bounds or supported collider geometry; colliders are optional when a renderer is available.
+Large decorations use the exact tile center in X/Z and preserve their authored rotation, with no random yaw. Other categories sample a footprint center inside the cell and add random yaw to the authored rotation. Land objects are seated on the tile's top and ocean objects at the coastal height, independently of prefab pivot. Authored scale and source materials are preserved. Prefabs need renderer bounds or supported collider geometry; colliders are optional when a renderer is available.
 
 Each prefab's geometry is measured once per generation, combining child renderer local bounds with Box, Sphere, Capsule, and Mesh collider shapes. Reading the standard collider shapes also works for inactive prefab assets, whose live `Collider.bounds` can be empty. Sphere and capsule envelopes account for their round physics geometry under non-uniform scaling. Other collider types can contribute their live bounds when available. Prefabs with no measurable bounds are skipped with a warning. Very thin geometry receives a small nonzero collision thickness.
 
