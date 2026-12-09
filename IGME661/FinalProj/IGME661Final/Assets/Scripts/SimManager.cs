@@ -1,17 +1,18 @@
 using UnityEngine;
 
 /// <summary>
-/// Overarching simulation controls in charge of calling ro generate an island 
+/// Reserved for future simulation controls. Currently has no behavior;
+/// Generator starts island generation directly through its own Start method.
 /// </summary>
 public class SimManager : MonoBehaviour
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
+    /// <summary>Startup hook reserved for future simulation setup; currently empty.</summary>
     void Start()
     {
         
     }
 
-    // Update is called once per frame
+    /// <summary>Frame hook reserved for future simulation controls; currently empty.</summary>
     void Update()
     {
         

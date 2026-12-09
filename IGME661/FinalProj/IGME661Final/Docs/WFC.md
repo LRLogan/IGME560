@@ -38,19 +38,19 @@ Ramp selection reserves its upper and lower landings as flat cells, so another r
 
 | Category | Eligible locations | Default distribution |
 | --- | --- | --- |
-| Grass | Exposed grass tiles, above the lowest sand layer | Every eligible tile is considered; target 1–6 props per tile. |
+| Grass | Exposed grass tiles, above the lowest sand layer | Every eligible tile is considered; target 6 props per tile. |
 | Sand | Exposed tiles at the lowest elevation | 20% tile chance; at most 1 prop per tile. |
 | Tree | Exposed grass tiles only | 25% tile chance; at most 1 tree per tile. |
 | Large | Exposed grass tiles only | At most 2 on the entire map; placed first. |
 | Coastal | Empty ocean columns within the configured distance from land | At most 6 on the entire map; adjacency is not required. |
 
-Grass, sand, and tree tile chances and per-tile limits are independent. The grass limit retains the serialized name `maxDecorationsPerTile` for compatibility; it now controls grass only. The `costalDecorationPrefabs` serialized spelling is likewise retained so existing assignments survive. Once a tile passes its category's chance, its target is between 1 and that category's limit. These are upper limits: collisions and available space can result in fewer objects.
+Grass, sand, and tree tile chances and per-tile counts are independent. The grass count retains the serialized name `maxDecorationsPerTile` for compatibility; it controls grass only. The `costalDecorationPrefabs` serialized spelling is likewise retained so existing assignments survive. Once a tile passes its category's chance, placement tries to reach the full configured count. Counts have no fixed upper cap; zero disables that category. Collisions and available space can result in fewer objects.
 
 **Max Large Decorations** and **Max Coastal Decorations** are map-wide caps, not per-tile values. Each of these passes places at most one object in a chosen cell and then moves on. Zero disables the corresponding category. Sites are shuffled to spread selection across the island instead of favoring the first grid rows.
 
 **Coastal Decoration Distance** defaults to 3 tiles, measured as the maximum X/Z axis distance to the nearest land cell. Candidates include cells outside the finite terrain grid, so ocean props may be several tiles offshore. A coastal cell must have no terrain anywhere in its column; an air cell above land is not ocean. **Coastal Decoration Height** sets the bottom of ocean props relative to the island base, in cell units, with default 0. It can be negative for partially submerged objects. Set it to suit the water mesh and prefab art.
 
-**Decoration Attempts Per Tile** defaults to 12 per category pass. **Decoration Spacing** defaults to 0.05 cell units. Attempts stop at the target, map-wide cap, or attempt budget; oversized/crowded props never cause an endless loop. All prop dimensions, spacing, and coastal heights scale with Cell Size.
+**Attempts Per Decoration** defaults to 12 and retains the serialized field name `decorationAttemptsPerTile`. Each tile's attempt budget is its target count multiplied by this value: a target of 25 gets up to 300 attempts. Attempts stop early when the target or map-wide cap is reached. Crowded tiles can receive fewer props, and every tile still has a finite budget. **Decoration Spacing** defaults to 0.05 cell units. All prop dimensions, spacing, and coastal heights scale with Cell Size.
 
 Placement order is **Large → Coastal → Trees → Sand → Grass**. All five passes share one occupied-bounds list, so large objects reserve space before anything else and trees reserve space before abundant ground cover. Ramp cells and their two flat landing cells remain reserved on land. The terrain and WFC solver are unchanged.
 

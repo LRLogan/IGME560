@@ -8,7 +8,9 @@ using UnityEngine;
 /// </summary>
 public static class IslandRefinement
 {
+    // Reserve four exposed columns per elevation so each tier remains visible.
     private const int MinimumLedgeArea = 4;
+    // All masks use [x, z]. Vector2Int.y therefore represents the Z coordinate here.
     private static readonly Vector2Int[] Steps =
         { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down };
 
@@ -19,6 +21,8 @@ public static class IslandRefinement
             throw new ArgumentNullException(nameof(solved));
         result = null;
         WFCGrid limits = IslandShape.CreateGrid(solved.Size, peakHeight);
+        // Heights count occupied cells: 0 is ocean, 1 is a beach with surface Y=0.
+        // Keeping the raw heights lets the layer planner favor the WFC solution.
         var raw = new int[solved.Size.x, solved.Size.z];
         var footprint = new bool[solved.Size.x, solved.Size.z];
         for (int z = 0; z < solved.Size.z; z++)
@@ -70,6 +74,7 @@ public static class IslandRefinement
         return true;
     }
 
+    /// <summary>Checks visible tier area, small summit size, gentle interior steps, and layer topology.</summary>
     private static bool HasLayerStructure(int[,] heights, int peakHeight)
     {
         int width = heights.GetLength(0), depth = heights.GetLength(1), area = 0;
@@ -82,6 +87,8 @@ public static class IslandRefinement
                 exposed[height]++;
                 if (height == 0) continue;
                 area++;
+                // Limit drops only between two land columns. An ocean neighbor
+                // does not limit height, allowing deliberate sea-facing cliffs.
                 foreach (Vector2Int step in Steps)
                 {
                     int nx = x + step.x, nz = z + step.y;
@@ -93,6 +100,8 @@ public static class IslandRefinement
         if (peakHeight > 1 && exposed[peakHeight] > Math.Max(4, area / (peakHeight * 2)))
             return false;
 
+        // Exposed cells are exactly this height; a layer mask also includes all
+        // higher tiers. Validate both the visible terrace and its supporting mass.
         for (int height = 1; height <= peakHeight; height++)
         {
             if (exposed[height] < MinimumLedgeArea) return false;
@@ -116,6 +125,8 @@ public static class IslandRefinement
                 }
             if (!landing) return false;
             Flood(layer, connected, pending, true);
+            // Filling a copy reveals depressions enclosed by this layer. Reject
+            // them rather than letting a low pocket remain inside higher terrain.
             var filled = (bool[,])layer.Clone();
             FillHoles(filled);
             for (int z = 0; z < depth; z++)
@@ -126,6 +137,7 @@ public static class IslandRefinement
         return true;
     }
 
+    /// <summary>Plans nested tiers from the summit downward, keeping exposed room for lower terraces.</summary>
     private static bool BuildLayers(int[,] raw, bool[,] footprint, WFCGrid limits,
         int peakHeight, int[,] heights)
     {
@@ -138,6 +150,8 @@ public static class IslandRefinement
         if (peakHeight == 1)
             return true;
 
+        // Recover the required summit from the original model's pinned cells;
+        // these cells must remain even when the raw solution is heavily reshaped.
         var upper = new bool[limits.Size.x, limits.Size.z];
         for (int z = 0; z < limits.Size.z; z++)
             for (int x = 0; x < limits.Size.x; x++)
@@ -175,6 +189,8 @@ public static class IslandRefinement
             // exposed at this height; lower layers cannot overwrite it later.
             if (!AddLanding(layer, upper, footprint, raw, height))
                 return false;
+            // Broaden successively lower tiers, but reserve enough unused area
+            // for all elevations still to come, including the beach.
             int target = Math.Max(Count(layer), area * (peakHeight - height + 1) / peakHeight);
             int cap = area - MinimumLedgeArea * (height - 1);
             if (Count(layer) > cap || !GrowLayer(layer, footprint, raw, Math.Min(target, cap), height))
@@ -188,6 +204,7 @@ public static class IslandRefinement
         return true;
     }
 
+    /// <summary>Adds a connected 2x2 patch outside the upper tier so this terrace has a flat exposed area.</summary>
     private static bool AddLanding(bool[,] layer, bool[,] upper, bool[,] footprint, int[,] raw, int height)
     {
         int bestX = -1, bestZ = -1, bestScore = int.MinValue;
@@ -202,6 +219,8 @@ public static class IslandRefinement
                         int nx = x + dx, nz = z + dz;
                         legal &= footprint[nx, nz] && !upper[nx, nz];
                         touches |= layer[nx, nz] || Neighbors(layer, nx, nz) > 0;
+                        // Reuse existing layer cells where possible, then favor
+                        // positions where WFC already preferred taller terrain.
                         score += (layer[nx, nz] ? 8 : 0) + Math.Min(raw[nx, nz], height);
                     }
                 if (legal && touches && score > bestScore)
@@ -217,6 +236,7 @@ public static class IslandRefinement
         return true;
     }
 
+    /// <summary>Grows through face-connected land until the target area is reached, or no extension fits.</summary>
     private static bool GrowLayer(bool[,] layer, bool[,] footprint, int[,] raw, int target, int height)
     {
         int count = Count(layer);
@@ -245,6 +265,7 @@ public static class IslandRefinement
         return true;
     }
 
+    /// <summary>Raises masked columns to at least this height, preserving higher tiers already planned.</summary>
     private static void ApplyLayer(int[,] heights, bool[,] layer, int height)
     {
         for (int z = 0; z < layer.GetLength(1); z++)
@@ -253,6 +274,7 @@ public static class IslandRefinement
                     heights[x, z] = Math.Max(heights[x, z], height);
     }
 
+    /// <summary>Counts the columns included in a footprint or terrace mask.</summary>
     private static int Count(bool[,] mask)
     {
         int count = 0;
@@ -261,9 +283,11 @@ public static class IslandRefinement
         return count;
     }
 
+    /// <summary>Checks horizontal array bounds before inspecting a mask neighbor.</summary>
     private static bool Inside(bool[,] mask, int x, int z) =>
         x >= 0 && z >= 0 && x < mask.GetLength(0) && z < mask.GetLength(1);
 
+    /// <summary>Counts included neighbors sharing an edge; corner contacts do not count.</summary>
     private static int Neighbors(bool[,] mask, int x, int z)
     {
         int count = 0;
@@ -273,6 +297,7 @@ public static class IslandRefinement
         return count;
     }
 
+    /// <summary>Fills excluded cells enclosed by the mask, while preserving water connected to the border.</summary>
     private static void FillHoles(bool[,] mask)
     {
         var outside = new bool[mask.GetLength(0), mask.GetLength(1)];
@@ -285,12 +310,15 @@ public static class IslandRefinement
                     outside[x, z] = true;
                     pending.Enqueue(new Vector2Int(x, z));
                 }
+        // Flood through excluded border cells to mark the exterior. Everything
+        // unreachable is either already land or an enclosed hole to turn into land.
         Flood(mask, outside, pending, false);
         for (int z = 0; z < mask.GetLength(1); z++)
             for (int x = 0; x < mask.GetLength(0); x++)
                 if (!outside[x, z]) mask[x, z] = true;
     }
 
+    /// <summary>Expands the caller's seed queue through face neighbors whose mask value matches.</summary>
     private static void Flood(bool[,] mask, bool[,] visited, Queue<Vector2Int> pending, bool value)
     {
         while (pending.Count > 0)
@@ -308,6 +336,7 @@ public static class IslandRefinement
         }
     }
 
+    /// <summary>Detects either 2x2 checkerboard pattern where land touches only across a corner.</summary>
     private static bool HasDiagonalCoastContact(bool[,] land)
     {
         for (int z = 0; z < land.GetLength(1) - 1; z++)

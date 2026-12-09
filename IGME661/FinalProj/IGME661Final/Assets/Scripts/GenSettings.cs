@@ -6,6 +6,8 @@ using System.Collections.Generic;
 /// </summary>
 public sealed class GenSettings : MonoBehaviour
 {
+    // PeakHeight counts solid cells, so its highest surface has grid Y=PeakHeight-1.
+    // Size includes the ocean border and the empty air layer above the terrain.
     [SerializeField] private Vector3Int size = new Vector3Int(9, 4, 9);
     [SerializeField, Min(1)] private int peakHeight = 3;
     [SerializeField, Min(0.01f)] private float cellSize = 1f;
@@ -43,21 +45,25 @@ public sealed class GenSettings : MonoBehaviour
     [SerializeField] private List<GameObject> treeDecorationPrefabs = new List<GameObject>();
     [Tooltip("Landmarks on exposed grass tiles only. Placed before every other category.")]
     [SerializeField] private List<GameObject> largeDecorationPrefabs = new List<GameObject>();
+    // Preserve the original field spelling so Unity keeps existing scene assignments.
     [InspectorName("Coastal Decoration Prefabs")]
     [SerializeField] private List<GameObject> costalDecorationPrefabs = new List<GameObject>();
 
     [Header("Grass distribution")]
     // Keep the old serialized name so the existing density setting is preserved.
     [InspectorName("Grass Decorations Per Tile")]
-    [SerializeField, Range(0, 12)] private int maxDecorationsPerTile = 6;
+    [Tooltip("Target count on each selected grass tile. Placement tries to reach this count without overlaps.")]
+    [SerializeField, Min(0)] private int maxDecorationsPerTile = 6;
     [SerializeField, Range(0, 1)] private float grassDecorationChance = 1f;
 
     [Header("Sand distribution")]
-    [SerializeField, Range(0, 12)] private int sandDecorationsPerTile = 1;
+    [Tooltip("Target count on each selected sand tile. Crowded tiles can receive fewer decorations.")]
+    [SerializeField, Min(0)] private int sandDecorationsPerTile = 1;
     [SerializeField, Range(0, 1)] private float sandDecorationChance = 0.2f;
 
     [Header("Tree distribution")]
-    [SerializeField, Range(0, 12)] private int treesPerTile = 1;
+    [Tooltip("Target count on each selected grass tile. Crowded tiles can receive fewer trees.")]
+    [SerializeField, Min(0)] private int treesPerTile = 1;
     [SerializeField, Range(0, 1)] private float treeDecorationChance = 0.25f;
 
     [Header("Map-wide decoration limits")]
@@ -69,11 +75,15 @@ public sealed class GenSettings : MonoBehaviour
     [SerializeField] private float coastalDecorationHeight = 0f;
 
     [Header("Shared decoration placement")]
-    [Tooltip("Bounded placement tries per tile. Crowded tiles can receive fewer decorations.")]
+    // Retain the serialized field name; the budget now scales with the tile's target count.
+    [InspectorName("Attempts Per Decoration")]
+    [Tooltip("Placement tries per requested decoration. Total attempts per tile are this value times its target count.")]
     [SerializeField, Min(1)] private int decorationAttemptsPerTile = 12;
     [Tooltip("Extra space between decoration bounds, in cell-size units.")]
     [SerializeField, Min(0)] private float decorationSpacing = 0.05f;
 
+    // Public accessors expose Inspector choices to generation code. Spatial offsets
+    // and decoration distances use cell units; placement scales them by CellSize.
     public Vector3Int Size => size;
     public int PeakHeight => peakHeight;
     public float CellSize => cellSize;
@@ -89,6 +99,7 @@ public sealed class GenSettings : MonoBehaviour
     public Vector3 PrefabOffset => prefabOffset;
     public Material GroundMaterial => groundMaterial;
     public Material SurfaceMaterial => surfaceMaterial;
+    // Compatibility accessor for callers of the original single-category setup.
     public List<GameObject> DecorationPrefabs => grassDecorationPrefabs;
     public IReadOnlyList<GameObject> GrassDecorationPrefabs => grassDecorationPrefabs;
     public IReadOnlyList<GameObject> SandDecorationPrefabs => sandDecorationPrefabs;
@@ -108,6 +119,7 @@ public sealed class GenSettings : MonoBehaviour
     public int DecorationAttemptsPerTile => decorationAttemptsPerTile;
     public float DecorationSpacing => decorationSpacing;
 
+    /// <summary>Rejects invalid grid, prefab, and distribution settings before generation changes the scene.</summary>
     public void Validate()
     {
         IslandShape.Validate(size, peakHeight);
@@ -123,9 +135,13 @@ public sealed class GenSettings : MonoBehaviour
             throw new System.ArgumentOutOfRangeException(nameof(rampsPerLevel));
         if (rampPrefab != null && (rampPrefab == groundPrefab || rampPrefab == surfacePrefab || rampPrefab == sandPrefab))
             throw new System.ArgumentException("The ramp must only occupy the ramp slot, never a flat or buried tile slot.");
-        if (maxDecorationsPerTile < 0 || maxDecorationsPerTile > 12 || decorationAttemptsPerTile < 1
-            || sandDecorationsPerTile < 0 || sandDecorationsPerTile > 12 || treesPerTile < 0 || treesPerTile > 12)
-            throw new System.ArgumentOutOfRangeException(nameof(maxDecorationsPerTile), "Use 0..12 decorations and at least one attempt per tile.");
+        // Inspector ranges help manual editing, but code can also assign settings.
+        // Counts may be any nonnegative integer; collision checks decide how many fit.
+        if (maxDecorationsPerTile < 0 || sandDecorationsPerTile < 0 || treesPerTile < 0)
+            throw new System.ArgumentOutOfRangeException(nameof(maxDecorationsPerTile), "Decoration counts must be nonnegative.");
+        if (decorationAttemptsPerTile < 1)
+            throw new System.ArgumentOutOfRangeException(nameof(decorationAttemptsPerTile), "Use at least one attempt per decoration.");
+        // Negated inclusive checks also reject NaN, whose comparisons are always false.
         if (!(grassDecorationChance >= 0 && grassDecorationChance <= 1)
             || !(sandDecorationChance >= 0 && sandDecorationChance <= 1)
             || !(treeDecorationChance >= 0 && treeDecorationChance <= 1))
@@ -141,8 +157,10 @@ public sealed class GenSettings : MonoBehaviour
 #if UNITY_EDITOR
     // Reset supplies defaults for newly added components. Existing scene instances
     // keep their serialized choices; the context menu deliberately restores these assets.
+    /// <summary>Assigns the supplied terrain prefabs when the component is first added or reset.</summary>
     private void Reset() => UseGridTilesPrefabs();
 
+    /// <summary>Restores the bundled GridTiles choices through an undoable Editor-only action.</summary>
     [ContextMenu("Use GridTiles Prefabs")]
     private void UseGridTilesPrefabs()
     {

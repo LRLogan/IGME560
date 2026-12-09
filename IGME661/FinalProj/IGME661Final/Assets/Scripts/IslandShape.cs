@@ -11,6 +11,7 @@ public static class IslandShape
     public const int Ground = 1;
     public const int Surface = 2;
 
+    /// <summary>Defines supported solid columns while leaving horizontal shape choices to refinement.</summary>
     public static WFCRules CreateRules(double airWeight = 1.4)
     {
         var rules = new WFCRules(airWeight, 1, 1);
@@ -32,6 +33,7 @@ public static class IslandShape
         return rules;
     }
 
+    /// <summary>Rejects grids without enough height or footprint area for the requested terraces.</summary>
     public static void Validate(Vector3Int size, int peakHeight)
     {
         if (size.x < 5 || size.z < 5 || size.y < 2)
@@ -48,6 +50,7 @@ public static class IslandShape
             throw new ArgumentOutOfRangeException(nameof(peakHeight), $"Peak height must be 1..{maxPeak} for this grid.");
     }
 
+    /// <summary>Starts a fresh wave with ocean borders, a height ceiling, and a pinned 2x2 summit.</summary>
     public static WFCGrid CreateGrid(Vector3Int size, int peakHeight)
     {
         Validate(size, peakHeight);
@@ -70,6 +73,7 @@ public static class IslandShape
         return grid;
     }
 
+    /// <summary>Tests the elliptical land envelope, leaving at least one water cell at the grid border.</summary>
     private static bool InsideFootprint(Vector3Int size, int x, int z)
     {
         if (x <= 0 || z <= 0 || x >= size.x - 1 || z >= size.z - 1)
@@ -80,9 +84,8 @@ public static class IslandShape
     }
 
     /// <summary>
-    /// Local adjacency alone does not imply global connectivity. Reject disconnected
-    /// footprints rather than silently editing the solved output or complicating WFC.
-    /// Call only on a fully solved island grid.
+    /// Checks that every land column can reach the first by shared horizontal faces.
+    /// Used as a final connectivity check after refinement; requires a fully solved grid.
     /// </summary>
     public static bool IsConnected(WFCGrid grid)
     {
@@ -105,6 +108,8 @@ public static class IslandShape
             }
         }
 
+        // Vertical rules make columns solid, so a flood at Y=0 is enough to test
+        // the whole footprint. Diagonal contacts do not join separate landmasses.
         while (pending.Count > 0)
         {
             Vector3Int p = pending.Dequeue();
@@ -118,7 +123,11 @@ public static class IslandShape
         return landCount > 0 && visited.Count == landCount;
     }
 
-    /// <summary>Each retry builds fresh domains; failed partial waves are never reused.</summary>
+    /// <summary>
+    /// Runs WFC, terrace refinement, and connectivity checks with successive seeds.
+    /// Each retry builds fresh domains; failed partial waves are never reused.
+    /// Returns the successful grid and seed, or false after exhausting the attempt budget.
+    /// </summary>
     public static bool TryGenerate(Vector3Int size, int peakHeight, double airWeight,
         int seed, int maxAttempts, out WFCGrid result, out int solvedSeed)
     {

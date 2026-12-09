@@ -281,11 +281,11 @@ MonoBehaviour:
   - {fileID: 1929859847569544493, guid: 3d02eb2b17ed3e14fa2df19825fb00f2, type: 3}
   - {fileID: 1114404478368402319, guid: abbd1ba508685d641b911ca4f0296f95, type: 3}
   - {fileID: 421465070655992750, guid: abf6317d9142abd44b30daeb7a10ad45, type: 3}
-  maxDecorationsPerTile: 9
+  maxDecorationsPerTile: 25
   grassDecorationChance: 1
   sandDecorationsPerTile: 1
   sandDecorationChance: 0.2
-  treesPerTile: 1
+  treesPerTile: 2
   treeDecorationChance: 0.25
   maxLargeDecorations: 1
   maxCoastalDecorations: 6

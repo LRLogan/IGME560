@@ -8,6 +8,7 @@ using UnityEngine;
 /// </summary>
 public static class IslandRamps
 {
+    // Stable preference order makes the ramp plan repeatable for a given terrain grid.
     private static readonly GridDirection[] Directions =
         { GridDirection.Forward, GridDirection.Right, GridDirection.Back, GridDirection.Left };
 
@@ -30,6 +31,9 @@ public static class IslandRamps
                     {
                         if (!CanPlace(grid, p, direction)) continue;
                         Vector3Int step = GridDirections.Offset(direction);
+                        // p is the upper-level block replaced by the stair. Its
+                        // low landing is behind and one cell down; its high landing
+                        // is ahead at the same level. Reserve both as flat tiles.
                         Vector3Int lower = p - step + Vector3Int.down;
                         Vector3Int upper = p + step;
                         if (ramps.ContainsKey(lower) || ramps.ContainsKey(upper)) continue;
