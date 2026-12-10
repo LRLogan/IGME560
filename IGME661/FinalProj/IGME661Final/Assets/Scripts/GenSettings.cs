@@ -8,9 +8,10 @@ public sealed class GenSettings : MonoBehaviour
 {
     #region Settings
     // PeakHeight counts solid cells, so its highest surface has grid Y=PeakHeight-1.
-    // Size includes the ocean border and the empty air layer above the terrain.
+    // X/Z are the island envelope (2..10); Y includes the empty ceiling (layers+1).
+    [Tooltip("X/Z: island width/depth, 2–10 tiles. Y: grid height including one empty ceiling cell, up to 5.")]
     [SerializeField] private Vector3Int size = new Vector3Int(9, 4, 9);
-    [SerializeField, Min(1)] private int peakHeight = 3;
+    [SerializeField, Range(1, IslandShape.MaximumLayers)] private int peakHeight = 3;
     [SerializeField, Min(0.01f)] private float cellSize = 1f;
     [SerializeField] private int seed = 12345;
     [SerializeField, Min(1)] private int maxAttempts = 30;

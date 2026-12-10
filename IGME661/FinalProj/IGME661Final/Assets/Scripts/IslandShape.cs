@@ -13,6 +13,12 @@ public static class IslandShape
     public const int Ground = 1;
     public const int Surface = 2;
 
+    // User-facing dimensions are Width x Layers x Depth. The grid additionally
+    // has one empty Y layer for headroom; it no longer spends X/Z cells on a border.
+    public const int MinimumExtent = 2;
+    public const int MaximumExtent = 10;
+    public const int MaximumLayers = 4;
+
     /// <summary>
     /// Defines supported solid columns while leaving horizontal shape choices to refinement.
     /// </summary>
@@ -40,29 +46,20 @@ public static class IslandShape
     }
 
     /// <summary>
-    /// Rejects grids without enough height or footprint area for the requested terraces
+    /// Enforces the supported island dimensions separately from the grid's empty ceiling.
     /// </summary>
     public static void Validate(Vector3Int size, int peakHeight)
     {
-        if (size.x < 5 || size.z < 5 || size.y < 2)
-            throw new ArgumentOutOfRangeException(nameof(size), "Use at least 5 x 2 x 5 cells (X, Y, Z).");
-
-        // Each requested elevation needs four visible cells, including the beach.
-        // A tall tower may fit vertically but cannot supply distinct island layers.
-        int footprintArea = 0;
-        for (int z = 1; z < size.z - 1; z++)
-        {
-            for (int x = 1; x < size.x - 1; x++)
-                if (InsideFootprint(size, x, z)) footprintArea++;
-        }
-        int maxPeak = Math.Min(size.y - 1, footprintArea / 4);
-
-        if (peakHeight < 1 || peakHeight > maxPeak)
-            throw new ArgumentOutOfRangeException(nameof(peakHeight), $"Peak height must be 1..{maxPeak} for this grid.");
+        if (size.x < MinimumExtent || size.x > MaximumExtent
+            || size.z < MinimumExtent || size.z > MaximumExtent
+            || peakHeight < 1 || peakHeight > MaximumLayers)
+            throw new ArgumentException($"Width and depth must be {MinimumExtent}–{MaximumExtent} tiles. Layers must be 1–{MaximumLayers}.");
+        if (size.y <= peakHeight || size.y > MaximumLayers + 1)
+            throw new ArgumentException("Grid Y must leave an empty cell above the requested terrain layers (maximum 5 cells).");
     }
 
     /// <summary>
-    /// Starts a fresh wave with ocean borders, a height ceiling, and a pinned 2x2 summit
+    /// Starts a fresh wave with an elliptical envelope, empty ceiling, and supported summit.
     /// </summary>
     public static WFCGrid CreateGrid(Vector3Int size, int peakHeight)
     {
@@ -78,27 +75,43 @@ public static class IslandShape
                 grid.Pin(p, Air);
         }
 
-        // Seed a small summit rather than a single peak. WFC fills around this
-        // composition; refinement reserves exposed lower terraces around it.
-        for (int z = size.z / 2 - 1; z <= size.z / 2; z++)
-            for (int x = size.x / 2 - 1; x <= size.x / 2; x++)
+        // Small islands use a two-cell ledge instead of consuming their entire
+        // footprint with a 2x2 summit. It also leaves a valid flat pair for a path.
+        int summitWidth = 2, summitDepth = 2;
+        if (UsesCompactLayers(size, peakHeight))
+        {
+            summitWidth = size.x >= size.z ? 2 : 1;
+            summitDepth = size.x >= size.z ? 1 : 2;
+        }
+        for (int z = size.z / 2 - summitDepth + 1; z <= size.z / 2; z++)
+            for (int x = size.x / 2 - summitWidth + 1; x <= size.x / 2; x++)
                 grid.Pin(new Vector3Int(x, peakHeight - 1, z), Surface);
 
         return grid;
     }
 
     /// <summary>
-    /// Tests the elliptical land envelope, leaving at least one water cell at the grid border
+    /// Tests the land envelope inside the requested width/depth; ocean can lie outside the grid.
     /// </summary>
     private static bool InsideFootprint(Vector3Int size, int x, int z)
     {
-        if (x <= 0 || z <= 0 || x >= size.x - 1 || z >= size.z - 1)
-            return false;
-
-        double dx = (x - (size.x - 1) * 0.5) / ((size.x - 2) * 0.5);
-        double dz = (z - (size.z - 1) * 0.5) / ((size.z - 2) * 0.5);
+        double dx = (x - (size.x - 1) * 0.5) / (size.x * 0.5);
+        double dz = (z - (size.z - 1) * 0.5) / (size.z * 0.5);
 
         return dx * dx + dz * dz <= 1;
+    }
+
+    /// <summary>
+    /// Uses smaller ledges when broad four-cell terraces and their aprons would
+    /// consume the footprint. The same choice must govern summit pins and refinement.
+    /// </summary>
+    internal static bool UsesCompactLayers(Vector3Int size, int peakHeight)
+    {
+        int area = 0;
+        for (int z = 0; z < size.z; z++)
+            for (int x = 0; x < size.x; x++)
+                if (InsideFootprint(size, x, z)) area++;
+        return size.x < 5 || size.z < 5 || area < 4 * peakHeight * peakHeight;
     }
 
     /// <summary>

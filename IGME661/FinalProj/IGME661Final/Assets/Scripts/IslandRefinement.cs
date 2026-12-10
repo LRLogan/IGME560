@@ -8,7 +8,8 @@ using UnityEngine;
 /// </summary>
 public static class IslandRefinement
 {
-    // Reserve four exposed columns per elevation so each tier remains visible
+    // Broad islands reserve four exposed columns per elevation. Compact islands
+    // use smaller ledges, since a 2x2 footprint cannot expose every requested level.
     private const int MinimumLedgeArea = 4;
 
     // All masks use [x, z]. Vector2Int.y therefore represents the Z coordinate here
@@ -25,6 +26,7 @@ public static class IslandRefinement
 
         result = null;
         WFCGrid limits = IslandShape.CreateGrid(solved.Size, peakHeight);
+        bool compact = IslandShape.UsesCompactLayers(solved.Size, peakHeight);
 
         // Heights count occupied cells: 0 is ocean, 1 is a beach with surface Y=0.
         // Keeping the raw heights lets the layer planner favor the WFC solution.
@@ -61,13 +63,19 @@ public static class IslandRefinement
         // Preserve a layout that already meets the rules. Besides avoiding needless
         // edits, this makes repeated refinement stable instead of replanning forever.
         int[,] heights = raw;
-        if (!HasLayerStructure(heights, peakHeight))
+        if (!HasLayerStructure(heights, peakHeight, compact))
         {
             heights = new int[solved.Size.x, solved.Size.z];
 
             if (!BuildLayers(raw, footprint, limits, peakHeight, heights)
-                || !HasLayerStructure(heights, peakHeight))
-                return false;
+                || !HasLayerStructure(heights, peakHeight, compact))
+            {
+                if (compact) return false;
+                // A high air weight can leave a tiny landmass even in a large
+                // envelope. Fit that actual footprint with smaller ledges too.
+                BuildCompactLayers(footprint, limits, peakHeight, heights);
+                if (!HasLayerStructure(heights, peakHeight, true)) return false;
+            }
         }
         if (HasDiagonalCoastContact(footprint))
             return false;
@@ -91,7 +99,7 @@ public static class IslandRefinement
     /// <summary>
     /// Checks visible tier area, small summit size, gentle interior steps, and layer topology.
     /// </summary>
-    private static bool HasLayerStructure(int[,] heights, int peakHeight)
+    private static bool HasLayerStructure(int[,] heights, int peakHeight, bool compact)
     {
         int width = heights.GetLength(0), depth = heights.GetLength(1), area = 0;
         var exposed = new int[peakHeight + 1];
@@ -121,16 +129,20 @@ public static class IslandRefinement
             }
         }
 
-        if (peakHeight > 1 && exposed[peakHeight] > Math.Max(4, area / (peakHeight * 2)))
+        int summitArea = IslandShape.UsesCompactLayers(new Vector3Int(width, peakHeight + 1, depth), peakHeight) ? 2 : 4;
+        if (peakHeight > 1 && exposed[peakHeight] > Math.Max(summitArea, area / (peakHeight * 2)))
             return false;
 
         // Exposed cells are exactly this height; a layer mask also includes all
         // higher tiers. Validate both the visible terrace and its supporting mass.
         for (int height = 1; height <= peakHeight; height++)
         {
-            if (exposed[height] < MinimumLedgeArea) return false;
+            // Compact islands retain the requested peak and pinned summit, but
+            // may have buried lower levels rather than four visible cells at each.
+            int minimum = compact ? (height == peakHeight ? summitArea : 0) : MinimumLedgeArea;
+            if (exposed[height] < minimum) return false;
 
-            bool landing = height == 1;
+            bool landing = height == 1 || compact;
             var layer = new bool[width, depth];
             var connected = new bool[width, depth];
             var pending = new Queue<Vector2Int>();
@@ -179,6 +191,11 @@ public static class IslandRefinement
     private static bool BuildLayers(int[,] raw, bool[,] footprint, WFCGrid limits,
         int peakHeight, int[,] heights)
     {
+        if (IslandShape.UsesCompactLayers(limits.Size, peakHeight))
+        {
+            BuildCompactLayers(footprint, limits, peakHeight, heights);
+            return true;
+        }
         int area = Count(footprint);
 
         // Every requested elevation needs visible land. A tiny footprint cannot
@@ -258,6 +275,42 @@ public static class IslandRefinement
             upper = layer;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Builds small ledges by stepping down one level per land-cell distance from
+    /// the pinned summit. Shared-edge neighbors differ by at most one level, even
+    /// on a 2x2 island. Narrow islands need not fit a 2x2 landing at every elevation.
+    /// </summary>
+    private static void BuildCompactLayers(bool[,] footprint, WFCGrid limits, int peakHeight, int[,] heights)
+    {
+        var visited = new bool[limits.Size.x, limits.Size.z];
+        var pending = new Queue<Vector2Int>();
+        for (int z = 0; z < limits.Size.z; z++)
+            for (int x = 0; x < limits.Size.x; x++)
+            {
+                var p = new Vector3Int(x, peakHeight - 1, z);
+                var options = limits.GetOptions(limits.GetIndex(p));
+                if (options.Count != 1 || options[0] != IslandShape.Surface) continue;
+                heights[x, z] = peakHeight;
+                visited[x, z] = true;
+                pending.Enqueue(new Vector2Int(x, z));
+            }
+
+        // A breadth-first flood reaches each column by its shortest route to the
+        // summit, keeping each upper layer connected and avoiding isolated spikes.
+        while (pending.Count > 0)
+        {
+            Vector2Int p = pending.Dequeue();
+            foreach (Vector2Int step in Steps)
+            {
+                Vector2Int n = p + step;
+                if (!Inside(footprint, n.x, n.y) || !footprint[n.x, n.y] || visited[n.x, n.y]) continue;
+                visited[n.x, n.y] = true;
+                heights[n.x, n.y] = Math.Max(1, heights[p.x, p.y] - 1);
+                pending.Enqueue(n);
+            }
+        }
     }
 
     /// <summary>

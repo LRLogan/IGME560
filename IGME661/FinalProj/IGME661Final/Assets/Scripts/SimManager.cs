@@ -17,7 +17,7 @@ public class SimManager : MonoBehaviour
     public bool HasIsland => generator != null && generator.Grid != null;
     public bool IsBusy { get; private set; }
     public bool HasError { get; private set; }
-    public string Status { get; private set; } = "Choose your settings, then generate an island.";
+    public string Status { get; private set; } = "Width/depth: 2–10 tiles. Layers: 1–4. Choose settings, then generate.";
     public event Action Changed;
 
     /// <summary>
@@ -52,10 +52,8 @@ public class SimManager : MonoBehaviour
         if (IsBusy || Settings == null) return false;
         try
         {
-            if (layers < 1 || layers == int.MaxValue)
-                throw new ArgumentException("Use at least one terrain layer.");
-
-            // One extra Y cell supplies the empty ceiling required by the model
+            // UI dimensions count terrain, so one internal Y cell supplies the
+            // empty ceiling. IslandShape validates the shared width/layer/depth limits.
             Settings.Configure(new Vector3Int(width, layers + 1, depth), layers, seed, airWeight, grass, sand, trees, decorationSeed);
             return true;
         }
