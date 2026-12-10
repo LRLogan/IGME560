@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -15,6 +16,8 @@ public sealed class Generator : MonoBehaviour
     public bool GenerateOnStart => generateOnStart;
     public Bounds WorldBounds { get; private set; }
     public Transform GeneratedRoot => generatedRoot;
+    // Selected exposed cells; path planning never changes the terrain grid's tile IDs.
+    public IReadOnlyCollection<Vector3Int> Path { get; private set; } = Array.Empty<Vector3Int>();
 
     // the last successfully generated terrain grid, or null after clearing.
     public WFCGrid Grid { get; private set; }
@@ -55,18 +58,34 @@ public sealed class Generator : MonoBehaviour
                 return false;
             }
 
+            // Plan the stair connections first. The path WFC model uses these
+            // exact transitions, including their required flat landings.
+            Dictionary<Vector3Int, GridDirection> ramps = IslandRamps.Plan(grid,
+                settings.RampPrefab != null || settings.PathRampPrefab != null ? settings.RampsPerLevel : 0);
+            HashSet<Vector3Int> path = settings.PathPrefab != null && settings.PathRampPrefab != null
+                ? IslandPath.Plan(grid, ramps, unchecked(solvedSeed ^ 0x50415448), settings.MaxAttempts)
+                : new HashSet<Vector3Int>();
+            if (settings.PathPrefab != null && settings.PathRampPrefab != null && path.Count == 0)
+            {
+                error = "No single path fits this island. Try another seed or a larger footprint.";
+                return false;
+            }
+            // Without a normal stair prefab, only retain stairs on the path.
+            // A path-ramp asset must never paint an extra disconnected path elsewhere.
+            if (settings.RampPrefab == null)
+                foreach (Vector3Int p in new List<Vector3Int>(ramps.Keys))
+                    if (!path.Contains(p)) ramps.Remove(p);
+
             // Finish all grid solving before replacing the previous scene output.
             Clear();
             Grid = grid;
+            Path = path;
             SolvedSeed = solvedSeed;
             generatedRoot = new GameObject("Generated Island").transform;
             generatedRoot.SetParent(transform, false);
 
             // Tile coordinates already center X/Z; anchor the island's base at world zero.
             generatedRoot.position = Vector3.zero;
-
-            // Ramp planning changes which surface prefab is drawn, not the solved tile IDs.
-            var ramps = IslandRamps.Plan(grid, settings.RampPrefab != null ? settings.RampsPerLevel : 0);
 
             for (int cell = 0; cell < grid.CellCount; cell++)
             {
@@ -77,15 +96,17 @@ public sealed class Generator : MonoBehaviour
 
                 bool surface = tile == IslandShape.Surface;
                 bool ramp = ramps.TryGetValue(p, out GridDirection uphill);
+                bool pathTile = path.Contains(p);
 
                 // Beach surfaces occupy Y=0; all higher surfaces use grass
                 // Buried solid cells use the ground prefab regardless of elevation
-                GameObject prefab = ramp ? settings.RampPrefab : !surface ? settings.GroundPrefab
+                GameObject prefab = pathTile ? (ramp ? settings.PathRampPrefab : settings.PathPrefab)
+                    : ramp ? settings.RampPrefab : !surface ? settings.GroundPrefab
                     : p.y == 0 ? settings.SandPrefab : settings.SurfacePrefab;
 
                 GameObject instance = Instantiate(prefab, generatedRoot);
 
-                instance.name = $"{(ramp ? "Ramp" : surface ? "Surface" : "Ground")} ({p.x}, {p.y}, {p.z})";
+                instance.name = $"{(pathTile ? (ramp ? "Path Ramp" : "Path") : ramp ? "Ramp" : surface ? "Surface" : "Ground")} ({p.x}, {p.y}, {p.z})";
 
                 // GridTiles are one-unit blocks with bottom-centered pivots after
                 // their authored rotation/scale. Ignore saved scene positions, but
@@ -95,7 +116,7 @@ public sealed class Generator : MonoBehaviour
                 if (ramp)
                     // Face the planned uphill direction, then correct the prefab's authored forward axis.
                     facing = Quaternion.LookRotation((Vector3)GridDirections.Offset(uphill))
-                        * Quaternion.Euler(0, settings.RampYawOffset, 0);
+                        * Quaternion.Euler(0, pathTile ? settings.PathRampYawOffset : settings.RampYawOffset, 0);
 
                 instance.transform.localPosition = new Vector3(
                     p.x - (grid.Size.x - 1) * 0.5f, p.y,
@@ -105,7 +126,7 @@ public sealed class Generator : MonoBehaviour
                 instance.transform.localScale = prefab.transform.localScale * settings.CellSize;
 
                 Material material = surface ? settings.SurfaceMaterial : settings.GroundMaterial;
-                if (material != null)
+                if (material != null && !pathTile)
                 {
                     foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>())
                         renderer.sharedMaterial = material;
@@ -113,7 +134,7 @@ public sealed class Generator : MonoBehaviour
             }
 
             // Decorations share the terrain's coordinates and leave planned stair access clear
-            int decorations = IslandDecorations.Populate(grid, generatedRoot, settings, ramps, settings.DecorationSeed);
+            int decorations = IslandDecorations.Populate(grid, generatedRoot, settings, ramps, settings.DecorationSeed, path);
 
             // Frame generated terrain and decorations, excluding unrelated water and lights
             Bounds bounds = new Bounds(generatedRoot.position, Vector3.zero);
@@ -155,5 +176,6 @@ public sealed class Generator : MonoBehaviour
         }
         Grid = null;
         WorldBounds = default;
+        Path = Array.Empty<Vector3Int>();
     }
 }

@@ -4,25 +4,27 @@
 
 1. Open this project in Unity **6000.3.19f1** and open `Assets/Scenes/Generator.unity`.
 2. The existing **Generator** object's **GenSettings** component is wired to the assets in `Assets/Prefabs/GridTiles`. For another scene, add **Generator** to an empty object; Unity also adds **GenSettings**, whose Reset callback supplies the included prefabs. For an existing settings component, its context menu **Use GridTiles Prefabs** restores those assignments.
-3. Enter Play Mode to generate the island from those prefabs. Select the object and press **F** in the Scene view to frame it; the existing game camera is not repositioned automatically.
-4. Change **Seed** for another result. During Play Mode, use the Generator component's context menu **Generate Island** or **Clear Island**. Generation happens on Start by default; disable **Generate On Start** to call `Generate()` yourself.
+3. Enter Play Mode. SimManager generates and reveals the island, then frames it beside the controls.
+4. Change the UI values and press **Regenerate** for another result. Disable **Generate On Start** to begin with an empty view and use **Generate** instead.
 
-The supplied prefabs are used directly; there is no debug cube fallback. No additional package or manager is required. `SimManager` and `Utils` remain the original unused placeholders. Generation is synchronous and intended for small grids, not large worlds.
+The supplied prefabs are used directly; there is no debug cube fallback. SimManager coordinates generation, the viewer, and the creation animation. Generation is synchronous and intended for small grids, not large worlds.
 
 The default grid is **9 X × 4 Y × 9 Z**, including its empty border and air above the land. The peak is three occupied cells high. The generated island is centered around world X/Z = 0 with its base at world Y = 0, independently of the Generator object's position. All cells are cubes of **Cell Size** local units; keep the generator transform uniformly scaled. Air is empty space, including water columns. Decorations are optional; their prefab list starts empty.
 
-**GenSettings** exposes four independent prefab slots:
+**GenSettings** exposes these independent terrain prefab slots:
 
 | Setting | Included asset | Used for |
 | --- | --- | --- |
 | Ground Prefab | `FlatSandTile` | Solid buried cells; replace when a separate ground tile is available. |
 | Surface Prefab | `FlatGrassTile` | Exposed flat surfaces above the beach layer. |
 | Sand Prefab | `FlatSandTile` | Exposed flat cells at the lowest elevation. |
-| Ramp Prefab | `GrassRampTile` | Exposed, correctly attached one-level stairs. Empty disables stairs. |
+| Ramp Prefab | `GrassRampTile` | Exposed one-level stairs outside the path. |
+| Path Prefab | `Flat path` | Flat surfaces selected by the path WFC pass. |
+| Path Ramp Prefab | `Ramp Path` | Stairs selected by the path WFC pass. |
 
-All three supplied prefabs occupy a unit cube after their authored **-90° X rotation and scale 100**, with a bottom-centered pivot. The generator preserves those transforms, replaces their saved scene positions, and multiplies their scale by **Cell Size**. It places cells at their floor height, avoiding the half-cell offset used by the old debug cubes. Replacement prefabs should likewise occupy a unit cell at their authored scale. **Prefab Offset** adjusts for another pivot; for example `(0, 0.5, 0)` accommodates a centered unit cube.
+The supplied GridTiles prefabs occupy a unit cube after their authored **-90° X rotation and scale 100**, with a bottom-centered pivot. The generator preserves those transforms, replaces their saved scene positions, and multiplies their scale by **Cell Size**. It places cells at their floor height, avoiding the half-cell offset used by the old debug cubes. Replacement prefabs should likewise occupy a unit cell at their authored scale. **Prefab Offset** adjusts for another pivot; for example `(0, 0.5, 0)` accommodates a centered unit cube.
 
-The imported prefab materials are preserved unless the optional Ground Material or Surface Material override is set. Surface Material also applies to sand and stairs. Clearing an override returns to the prefab's own material slots. Coast corners, decorative tiles, and specialized cliff meshes remain future additions.
+The imported prefab materials are preserved unless the optional Ground Material or Surface Material override is set. Surface Material also applies to sand and ordinary stairs. Path tiles always keep their authored materials so their paving remains visible. Clearing an override returns to the prefab's own material slots. Coast corners, decorative tiles, and specialized cliff meshes remain future additions.
 
 ## Stair attachment
 
@@ -31,6 +33,20 @@ The imported prefab materials are preserved unless the optional Ground Material 
 The included stair rises toward authored **-Z**. **Ramp Yaw Offset = 180** corrects that to +Z before the generator rotates it toward the selected uphill neighbor. Change this setting when replacing the stair with a differently oriented asset. Authored X rotation is preserved. A first tread one quarter of a cell above the lower landing is intentional for the four-step model.
 
 Ramp selection reserves its upper and lower landings as flat cells, so another ramp cannot replace either. If no valid connection fits, that elevation receives no ramp. This is a small attachment pass, not pathfinding or a guarantee that every terrace is traversable. It changes the visual tile choice without changing the solver's Air/Ground/Surface IDs or the refined terrain's heights.
+
+## Single path
+
+`IslandPath.Plan(terrain, ramps, seed, maxAttempts)` runs after refinement and stair planning. It reuses `WaveFunctionCollapse` and `WFCRules` for a second, smaller wave over the exposed X/Z columns. The original 3D terrain and its Air/Ground/Surface IDs are unchanged; each selected surface is rendered with the flat path or ramp path prefab in place of its ordinary terrain prefab.
+
+The path states are empty, one-exit endpoints, and two-exit straight/corner states. Exits must match across neighboring faces. Two occupied neighboring columns must connect, preventing side contacts that would visually create a branch. Exactly two reachable flat surfaces are chosen as endpoints, preferring elevation range and then walking distance. Other occupied cells must have two connections. Ramps must run straight through their exact low and high flat landings; the path cannot cross an unsupported cliff or end halfway up stairs.
+
+Local degree rules can still admit a separate closed loop. A flood-fill therefore rejects any result containing cells outside the endpoint's component. Retries use **Max Attempts**; if they fail, the pass pins a prechecked shortest route between the endpoints and validates it with the same WFC constraints. This guarantees one open chain when a route fits, with no branches, loops, or disconnected fragments. If no route fits, generation reports failure and preserves the previous island. It does not guarantee visiting every terrace.
+
+Assign both **Path Prefab** and **Path Ramp Prefab** in GenSettings to enable the path; clearing either disables it. The Generator scene has the supplied assets assigned. **Path Ramp Yaw Offset = 180** corrects the supplied ramp's authored -Z uphill direction, independently of the ordinary ramp setting. **Ramps Per Level = 0** keeps the route on one elevation. If the ordinary Ramp Prefab is empty, only stairs belonging to the path are rendered. The route uses the terrain's solved seed, so changing Decoration Seed cannot change it.
+
+Path cells are excluded from all land-decoration sites. A cell of air above each path tile also joins the shared collision reservations, preventing props on neighboring tiles from extending into the walkway. Path instances retain the same direct-child grid order as terrain, so the existing creation animation reveals them normally.
+
+Validated December 9, 2026: the standalone harness passed 330 routes across five grid sizes, peaks 1–4, retry budgets 1 and 10, disabled stairs, and four explicit stair orientations. Checks covered connectivity, two endpoints, at most two neighbors, valid elevation transitions, repeatability, and unchanged terrain. Unity compiled the feature and passed live generation/regeneration checks with the actual prefabs, including authored materials, stair rotation, decoration clearance, unchanged paths after a decoration-seed change, and settled animation poses. Temporary validation artifacts are under ignored `Temp/PathChecks`.
 
 ## Decorations
 
@@ -52,7 +68,7 @@ Grass, sand, and tree tile chances and per-tile counts are independent. The gras
 
 **Attempts Per Decoration** defaults to 12 and retains the serialized field name `decorationAttemptsPerTile`. Each tile's attempt budget is its target count multiplied by this value: a target of 25 gets up to 300 attempts. Attempts stop early when the target or map-wide cap is reached. Crowded tiles can receive fewer props, and every tile still has a finite budget. **Decoration Spacing** defaults to 0.05 cell units. All prop dimensions, spacing, and coastal heights scale with Cell Size.
 
-Placement order is **Large → Coastal → Trees → Sand → Grass**. All five passes share one occupied-bounds list, so large objects reserve space before anything else and trees reserve space before abundant ground cover. Ramp cells and their two flat landing cells remain reserved on land. The terrain and WFC solver are unchanged.
+Placement order is **Large → Coastal → Trees → Sand → Grass**. All five passes share one occupied-bounds list, so large objects reserve space before anything else and trees reserve space before abundant ground cover. Path cells, ramp cells, and their flat landing cells remain reserved on land. The terrain and WFC solver are unchanged.
 
 Large decorations use the exact tile center in X/Z and preserve their authored rotation, with no random yaw. Other categories sample a footprint center inside the cell and add random yaw to the authored rotation. Land objects are seated on the tile's top and ocean objects at the coastal height, independently of prefab pivot. Authored scale and source materials are preserved. Prefabs need renderer bounds or supported collider geometry; colliders are optional when a renderer is available.
 
@@ -121,6 +137,7 @@ Validated December 9, 2026 in the running Unity Editor with temporary fixtures a
 | `Assets/Scripts/IslandShape.cs` | Island tile IDs, adjacency rules, footprint/summit pins, generation orchestration, connectivity, and retries. |
 | `Assets/Scripts/IslandRefinement.cs` | Post-WFC layer planning, exposed ledges, interior transitions, pit cleanup, and coastline validation; rebuilds a separate 3D grid. |
 | `Assets/Scripts/IslandRamps.cs` | Pure grid rules for exposed stairs, uphill orientation, and reserved flat landings. |
+| `Assets/Scripts/IslandPath.cs` | Surface-path WFC model, endpoint selection, stair connections, and single-chain validation. |
 | `Assets/Scripts/IslandDecorations.cs` | Decoration bounds, exposed-tile eligibility, seeded population, and overlap rejection. |
 | `Assets/Scripts/GenSettings.cs` | Inspector configuration, replaceable terrain/decor prefab slots, and placement settings. |
 | `Assets/Scripts/Generator.cs` | Play Mode entry point and rendering; owns and clears only its generated child objects. |
@@ -198,7 +215,7 @@ The later GridTiles integration was checked separately on December 7, 2026. A te
 
 ## References and attribution
 
-Implementation written for this project using the standard algorithm described in these sources; it is not a verbatim port of an existing solver. Island constraints, terrace growth, coastline rejection, connectivity rejection, and Unity integration are project-specific choices. Original solver sources consulted **December 6, 2026**, with refinement guidance reviewed **December 7, 2026**:
+Implementation written for this project using the standard algorithm described in these sources; it is not a verbatim port of an existing solver. Island constraints, terrace growth, coastline rejection, connectivity rejection, path constraints, and Unity integration are project-specific choices. Original solver sources consulted **December 6, 2026**, with refinement guidance reviewed **December 7, 2026** and Gumin's model/Boris's tips revisited for the path pass **December 9, 2026**:
 
 1. **Maxim Gumin. _WaveFunctionCollapse_ (2016–present).** [Repository and algorithm description](https://github.com/mxgmn/WaveFunctionCollapse). Primary reference for the observation/propagation loop, minimum entropy selection, weighted choices, and simple tiled model. MIT licensed.
 2. **Gumin. [`Model.cs`](https://github.com/mxgmn/WaveFunctionCollapse/blob/master/Model.cs).** Reference implementation for weighted Shannon entropy, seeded tie-breaking, collapse, and propagation. This project replaces its cached entropy and support counters with direct scans and extends the neighborhood to six directions.

@@ -39,13 +39,15 @@ public static class IslandDecorations
     /// <param name="settings"></param>
     /// <param name="ramps"></param>
     /// <param name="seed"></param>
+    /// <param name="path">Surface cells reserved for the single path, including its air clearance.</param>
     /// <returns></returns>
     public static int Populate(WFCGrid grid, Transform parent, GenSettings settings,
-        IReadOnlyDictionary<Vector3Int, GridDirection> ramps, int seed)
+        IReadOnlyDictionary<Vector3Int, GridDirection> ramps, int seed, IEnumerable<Vector3Int> path = null)
     {
         // Keep the stair and flat landings usable by excluding their surface
         // cells before any land decoration category receives its candidate sites.
         HashSet<Vector3Int> reserved = new HashSet<Vector3Int>();
+        if (path != null) reserved.UnionWith(path);
         foreach (var ramp in ramps)
         {
             Vector3Int step = GridDirections.Offset(ramp.Value);
@@ -61,7 +63,7 @@ public static class IslandDecorations
             if (!reserved.Contains(p) && HasHeadroom(grid, p)) landCells.Add(p);
         }
 
-        Population population = new Population(grid, parent, settings, seed);
+        Population population = new Population(grid, parent, settings, seed, path);
 
         // All passes share collision reservations. Landmarks get first choice,
         // then coastal objects and trees, before small props and dense ground cover.
@@ -109,17 +111,27 @@ public static class IslandDecorations
         private readonly int seed;
         private readonly List<Bounds> placed = new List<Bounds>();
         private Transform root;
-        public int Count => placed.Count;
+        private int spawned;
+        public int Count => spawned;
 
         /// <summary>
         /// Stores one island's placement settings and shared occupied bounds.
         /// </summary>
-        public Population(WFCGrid grid, Transform parent, GenSettings settings, int seed)
+        public Population(WFCGrid grid, Transform parent, GenSettings settings, int seed, IEnumerable<Vector3Int> path)
         {
             this.grid = grid;
             this.parent = parent;
             this.settings = settings;
             this.seed = seed;
+            // Reserve a cell of air above the walkway so props on neighboring
+            // tiles cannot extend into it. These boxes are not decoration instances.
+            if (path != null)
+                foreach (Vector3Int p in path)
+                {
+                    Vector3 center = new Vector3(p.x - (grid.Size.x - 1) * .5f, p.y + 1.5f,
+                        p.z - (grid.Size.z - 1) * .5f) * settings.CellSize;
+                    placed.Add(new Bounds(center, Vector3.one * settings.CellSize));
+                }
         }
 
         /// <summary>
@@ -219,6 +231,7 @@ public static class IslandDecorations
                     instance.transform.localScale = scale;
 
                     placed.Add(candidate);
+                    spawned++;
                     count++;
                     total++;
                 }

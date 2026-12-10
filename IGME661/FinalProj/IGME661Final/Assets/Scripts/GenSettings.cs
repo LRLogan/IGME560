@@ -33,6 +33,14 @@ public sealed class GenSettings : MonoBehaviour
     [Tooltip("Offset from the cell floor for replacement prefabs with a different pivot.")]
     [SerializeField] private Vector3 prefabOffset = Vector3.zero;
 
+    [Header("Single path (assign both prefabs to enable)")]
+    [Tooltip("Replaces selected flat surfaces with a single connected path.")]
+    [SerializeField] private GameObject pathPrefab;
+    [Tooltip("Replaces stairs that belong to the path. Never used for buried cells.")]
+    [SerializeField] private GameObject pathRampPrefab;
+    [Tooltip("Yaw correction so the path ramp rises toward local +Z.")]
+    [SerializeField] private float pathRampYawOffset = 180f;
+
     [Header("Optional material overrides (empty preserves prefab materials)")]
     [SerializeField] private Material groundMaterial;
     [SerializeField] private Material surfaceMaterial;
@@ -100,6 +108,9 @@ public sealed class GenSettings : MonoBehaviour
     public GameObject RampPrefab => rampPrefab;
     public int RampsPerLevel => rampsPerLevel;
     public float RampYawOffset => rampYawOffset;
+    public GameObject PathPrefab => pathPrefab;
+    public GameObject PathRampPrefab => pathRampPrefab;
+    public float PathRampYawOffset => pathRampYawOffset;
     public Vector3 PrefabOffset => prefabOffset;
     public Material GroundMaterial => groundMaterial;
     public Material SurfaceMaterial => surfaceMaterial;
@@ -194,7 +205,10 @@ public sealed class GenSettings : MonoBehaviour
         surfacePrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(folder + "FlatGrassTile.prefab");
         sandPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(folder + "FlatSandTile.prefab");
         rampPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(folder + "GrassRampTile.prefab");
+        pathPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(folder + "Flat path.prefab");
+        pathRampPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(folder + "Ramp Path.prefab");
         rampYawOffset = 180f;
+        pathRampYawOffset = 180f;
         prefabOffset = Vector3.zero;
         UnityEditor.EditorUtility.SetDirty(this);
     }

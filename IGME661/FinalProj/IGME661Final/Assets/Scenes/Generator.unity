@@ -4310,6 +4310,9 @@ MonoBehaviour:
   rampsPerLevel: 1
   rampYawOffset: 180
   prefabOffset: {x: 0, y: 0, z: 0}
+  pathPrefab: {fileID: 190812354989965054, guid: 9eaa0fcdbfeccf445b9b33a7c0d85aa6, type: 3}
+  pathRampPrefab: {fileID: 2999255567078478674, guid: 0a6c571150a425e489d85136f00b1639, type: 3}
+  pathRampYawOffset: 180
   groundMaterial: {fileID: 0}
   surfaceMaterial: {fileID: 0}
   decorationSeed: 1
@@ -4341,11 +4344,10 @@ MonoBehaviour:
   - {fileID: 2630273703368498970, guid: d15473db17ef5834f8ebea622e159d5a, type: 3}
   - {fileID: 4317715789819018933, guid: 5668b204c25a6e0458c4ddf820039589, type: 3}
   - {fileID: 5223780345674983403, guid: edcaf9c18591316478c12b719fcf7b29, type: 3}
-  - {fileID: 4289919838699964788, guid: bd4dbaa245e4906468baf79132b97f6f, type: 3}
+  - {fileID: 2660537551286718752, guid: 006c02e85c7ed554c8be40fce7ea2359, type: 3}
   - {fileID: 6126739395137866726, guid: 3676f2d9566eb674da4067c1ecbe2484, type: 3}
   - {fileID: 614863799956894707, guid: 35b50ec481f218e4daf88ff5f739eb30, type: 3}
   - {fileID: 8951701958803809920, guid: 052202020df5e7a47b95f27e48fc8b43, type: 3}
-  - {fileID: 2660537551286718752, guid: 006c02e85c7ed554c8be40fce7ea2359, type: 3}
   largeDecorationPrefabs:
   - {fileID: 1692140286827013459, guid: 6afe54148dbffca478aa54da179282c7, type: 3}
   - {fileID: 501088440477493783, guid: d905492b0eb92ed4ea9ba0655fa67455, type: 3}
@@ -4353,6 +4355,9 @@ MonoBehaviour:
   - {fileID: 651341296130129469, guid: a92798a8fa91fa749b8880dbbab1dd0e, type: 3}
   - {fileID: 6613051075982580532, guid: e0169843aa94d194c80bebdbd37867d6, type: 3}
   - {fileID: 7798621309965141932, guid: 73e1ccc5ffb927944baf5219ac867635, type: 3}
+  - {fileID: 5083503515476809712, guid: 673d8268eb9f69544b7a1183732ad863, type: 3}
+  - {fileID: 4796844149779398415, guid: 9e0e87989bc10394f8f1ccf56d74943a, type: 3}
+  - {fileID: 1480073662003880185, guid: 7b0f86b04ca119143bdda804a6d09280, type: 3}
   costalDecorationPrefabs:
   - {fileID: 7281086582073731660, guid: 286ad0005c3af7b479bed680a891ef80, type: 3}
   - {fileID: 2465420681342412744, guid: 7c72d7b25950686478a1245650f4c2fb, type: 3}
