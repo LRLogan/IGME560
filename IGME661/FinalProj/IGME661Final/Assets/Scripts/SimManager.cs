@@ -20,7 +20,9 @@ public class SimManager : MonoBehaviour
     public string Status { get; private set; } = "Choose your settings, then generate an island.";
     public event Action Changed;
 
-    /// <summary>Caches assigned scene dependencies before UI Start methods read them.</summary>
+    /// <summary>
+    /// Caches assigned scene dependencies before UI Start methods read them.
+    /// </summary>
     private void Awake()
     {
         if (generator == null || viewer == null)
@@ -33,13 +35,17 @@ public class SimManager : MonoBehaviour
         creationAnimation = GetComponent<IslandCreationAnimation>();
     }
 
-    /// <summary>Honors the original startup option with one owner of initial generation.</summary>
+    /// <summary>
+    /// Honors the original startup option with one owner of initial generation.
+    /// </summary>
     private void Start()
     {
         if (generator.GenerateOnStart) GenerateIsland();
     }
 
-    /// <summary>Applies UI values without changing the current island until generation succeeds.</summary>
+    /// <summary>
+    /// Applies UI values without changing the current island until generation succeeds.
+    /// </summary>
     public bool TryApplySettings(int width, int depth, int layers, int seed, float airWeight,
         int grass, int sand, int trees, int decorationSeed)
     {
@@ -48,7 +54,8 @@ public class SimManager : MonoBehaviour
         {
             if (layers < 1 || layers == int.MaxValue)
                 throw new ArgumentException("Use at least one terrain layer.");
-            // One extra Y cell supplies the empty ceiling required by the model.
+
+            // One extra Y cell supplies the empty ceiling required by the model
             Settings.Configure(new Vector3Int(width, layers + 1, depth), layers, seed, airWeight, grass, sand, trees, decorationSeed);
             return true;
         }
@@ -59,19 +66,25 @@ public class SimManager : MonoBehaviour
         }
     }
 
-    /// <summary>Creates the first island; rebuilding an existing one is a separate action.</summary>
+    /// <summary>
+    /// Creates the first island; rebuilding an existing one is a separate action
+    /// </summary>
     public void GenerateIsland()
     {
         if (!IsBusy && !HasIsland && Settings != null) StartCoroutine(BuildIsland());
     }
 
-    /// <summary>Rebuilds from the current seed and settings, replacing the old island on success.</summary>
+    /// <summary>
+    /// Rebuilds from the current seed and settings, replacing the old island on success.
+    /// </summary>
     public void RegenerateIsland()
     {
         if (!IsBusy && Settings != null) StartCoroutine(BuildIsland());
     }
 
-    /// <summary>Clears the rendered island and restores the initial UI state.</summary>
+    /// <summary>
+    /// Clears the rendered island and restores the initial UI state.
+    /// </summary>
     public void ClearIsland()
     {
         if (IsBusy || generator == null) return;
@@ -80,30 +93,41 @@ public class SimManager : MonoBehaviour
         SetStatus("Island cleared. Ready to create another.");
     }
 
-    /// <summary>Suggests an editable island seed; the separate decoration seed is left alone.</summary>
+    /// <summary>
+    /// Suggests an editable island seed; the separate decoration seed is left alone.
+    /// </summary>
     public int NewSeed() => UnityEngine.Random.Range(0, int.MaxValue);
 
-    /// <summary>Frames the entire island, including its decorations.</summary>
+    /// <summary>
+    /// Frames the entire island, including its decorations.
+    /// </summary>
     public void ResetView()
     {
         if (HasIsland && !IsBusy) viewer.FrameIsland(generator.WorldBounds);
     }
 
-    /// <summary>Reserves the control dock's screen area so the island stays visible beside it.</summary>
+    /// <summary>
+    /// Reserves the control dock's screen area so the island stays visible beside it.
+    /// </summary>
     public void SetViewerInset(float leftFraction)
     {
         if (viewer != null) viewer.SetViewport(new Rect(leftFraction, 0, 1 - leftFraction, 1));
     }
 
-    /// <summary>Shows input or generation failures without throwing from a UI callback.</summary>
+    /// <summary>
+    /// Shows input or generation failures without throwing from a UI callback.
+    /// </summary>
     public void ReportError(string message) => SetStatus(message, true);
 
-    /// <summary>Lets the busy state render before synchronous generation begins.</summary>
+    /// <summary>
+    /// Lets the busy state render before synchronous generation begins.
+    /// </summary>
     private IEnumerator BuildIsland()
     {
         IsBusy = true;
         SetStatus("Growing your island...");
         yield return null;
+
         // A failed solve preserves the previous island instead of leaving an empty view.
         bool success = generator.TryGenerate(out string error, startHidden: true);
         if (success)
@@ -111,6 +135,7 @@ public class SimManager : MonoBehaviour
             viewer.FrameIsland(generator.WorldBounds);
             SetStatus("Assembling your island...");
             creationAnimation.Play(generator.Grid, generator.GeneratedRoot);
+
             // A stopped Unity coroutine need not release another coroutine yielding
             // its handle. The explicit state also completes when the reveal is disabled.
             while (creationAnimation.IsPlaying) yield return null;
@@ -120,10 +145,16 @@ public class SimManager : MonoBehaviour
         else { IsBusy = false; ReportError(error); }
     }
 
-    /// <summary>Describes the completed island after either normal animation or an interrupted reveal.</summary>
-    private string ReadyStatus() => $"Island ready\nIsland seed {generator.SolvedSeed}\nDecor seed {Settings.DecorationSeed}\n{Settings.Size.x} x {Settings.Size.z} cells / {Settings.PeakHeight} layers";
+    /// <summary>
+    /// Describes the completed island after either normal animation or an interrupted reveal.
+    /// </summary>
+    private string ReadyStatus() => $"Island ready\nIsland seed " +
+        $"{generator.SolvedSeed}\nDecor seed {Settings.DecorationSeed}\n{Settings.Size.x} x " +
+        $"{Settings.Size.z} cells / {Settings.PeakHeight} layers";
 
-    /// <summary>Releases the busy state and settles any animation if the simulation is disabled.</summary>
+    /// <summary>
+    /// Releases the busy state and settles any animation if the simulation is disabled
+    /// </summary>
     private void OnDisable()
     {
         StopAllCoroutines();
@@ -135,7 +166,9 @@ public class SimManager : MonoBehaviour
         }
     }
 
-    /// <summary>Publishes infrequent state changes without per-frame UI polling.</summary>
+    /// <summary>
+    /// Publishes infrequent state changes without per-frame UI polling
+    /// </summary>
     private void SetStatus(string message, bool error = false)
     {
         Status = message;

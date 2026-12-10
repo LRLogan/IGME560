@@ -32,7 +32,9 @@ public sealed class Generator : MonoBehaviour
         if (!TryGenerate(out string error)) Debug.LogWarning(error, this);
     }
 
-    /// <summary>Reports failures to the UI without replacing a successful previous island.</summary>
+    /// <summary>
+    /// Reports failures to the UI without replacing a successful previous island.
+    /// </summary>
     public bool TryGenerate(out string error, bool startHidden = false)
     {
         error = null;
@@ -89,6 +91,7 @@ public sealed class Generator : MonoBehaviour
                 // their authored rotation/scale. Ignore saved scene positions, but
                 // preserve those rotations/scales (the source models need -90 X).
                 Quaternion facing = Quaternion.identity;
+
                 if (ramp)
                     // Face the planned uphill direction, then correct the prefab's authored forward axis.
                     facing = Quaternion.LookRotation((Vector3)GridDirections.Offset(uphill))
@@ -109,21 +112,25 @@ public sealed class Generator : MonoBehaviour
                 }
             }
 
-            // Decorations share the terrain's coordinates and leave planned stair access clear.
+            // Decorations share the terrain's coordinates and leave planned stair access clear
             int decorations = IslandDecorations.Populate(grid, generatedRoot, settings, ramps, settings.DecorationSeed);
-            // Frame generated terrain and decorations, excluding unrelated water and lights.
+
+            // Frame generated terrain and decorations, excluding unrelated water and lights
             Bounds bounds = new Bounds(generatedRoot.position, Vector3.zero);
             bool foundBounds = false;
+
             foreach (Renderer renderer in generatedRoot.GetComponentsInChildren<Renderer>())
             {
                 if (foundBounds) bounds.Encapsulate(renderer.bounds);
                 else { bounds = renderer.bounds; foundBounds = true; }
             }
             WorldBounds = bounds;
+
             // Generation is synchronous, so hiding here happens before any frame
             // can render. The reveal uses the cached bounds at their final positions.
             generatedRoot.gameObject.SetActive(!startHidden);
             Debug.Log($"Generated island with seed {SolvedSeed} on a {grid.Size} grid, with {decorations} decorations.", this);
+
             return true;
         }
         catch (ArgumentException exception)
